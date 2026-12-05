@@ -50,6 +50,8 @@ public class ClusterActivity extends Activity {
     volatile boolean boostUnlocked = true;
     volatile boolean frontParkCam = false;
     volatile int proPowerWatts = 0;
+    volatile String airSuspension = "STANDARD";
+    volatile int rideHeightMm = 175;
 
     // DisplaySafety (ASIL-B Tell-Tale & Watchdog) State
     volatile int safetyState = 0; // 0=SAFE, 1=DEGRADED, 2=WATCHDOG_FAULT
@@ -142,6 +144,8 @@ public class ClusterActivity extends Activity {
                     batteryPrecond = j.optBoolean("battery_precond", false);
                     boostUnlocked = j.optBoolean("boost_unlocked", true);
                     proPowerWatts = j.optInt("pro_power_watts", 0);
+                    airSuspension = j.optString("feat_air_suspension", "STANDARD");
+                    rideHeightMm = j.optInt("ride_height_mm", 175);
                 }
                 conn.disconnect();
             } catch (Exception ignored) {
@@ -341,10 +345,15 @@ public class ClusterActivity extends Activity {
             p.setTextSize(17f);
             c.drawText(frontParkCam || "R".equals(gear) ? "FRONT/PARK CAM ON" : "LILAC PILOT READY", rightCx, adasBox.top + 24, p);
 
-            p.setColor(Color.rgb(148, 163, 184));
+            p.setColor(Color.rgb(192, 132, 252));
             p.setTextSize(15f);
+            String suspStatus = String.format("AIR SUSP: %s · %d mm", airSuspension, rideHeightMm);
+            c.drawText(suspStatus, rightCx, adasBox.bottom - 38, p);
+
+            p.setColor(Color.rgb(148, 163, 184));
+            p.setTextSize(14f);
             String sdvStatus = String.format("SDV Boost: %s · Export: %dW", boostUnlocked ? "ON" : "LOCKED", proPowerWatts);
-            c.drawText(sdvStatus, rightCx, adasBox.bottom - 18, p);
+            c.drawText(sdvStatus, rightCx, adasBox.bottom - 16, p);
 
             // DisplaySafety Fault Full Overlay Banner (proves safety fallback!)
             if (safetyState == 2) {

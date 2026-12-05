@@ -66,6 +66,8 @@ public class CockpitActivity extends Activity {
     private volatile boolean batteryPrecond = false;
     private volatile boolean boostUnlocked = true;
     private volatile int proPowerWatts = 0;
+    private volatile String airSuspension = "STANDARD";
+    private volatile int rideHeightMm = 175;
 
     private volatile float dmsAttentionScore = 98.4f;
     private volatile float dmsLatencyMs = 4.2f;
@@ -83,6 +85,7 @@ public class CockpitActivity extends Activity {
     private Button btnPrecond;
     private Button btnProPower;
     private Button btnDriveMode;
+    private Button btnAirSusp;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -303,6 +306,18 @@ public class CockpitActivity extends Activity {
         });
         ctrlCard.addView(btnProPower, btnLp());
 
+        btnAirSusp = makeBtn("Air Suspension (0x21400201): STANDARD · 175 mm");
+        btnAirSusp.setOnClickListener(v -> {
+            String[] modes = {"LOW_AERO", "STANDARD", "OFFROAD_HIGH", "CAMP_LEVEL"};
+            int[] heights = {145, 175, 225, 190};
+            int next = 0;
+            for (int i = 0; i < modes.length; i++) if (modes[i].equals(airSuspension)) next = (i + 1) % modes.length;
+            airSuspension = modes[next];
+            rideHeightMm = heights[next];
+            pushStatePatch("{\"feat_air_suspension\":\"" + airSuspension + "\",\"ride_height_mm\":" + rideHeightMm + "}");
+            refreshTextViews();
+        });
+        ctrlCard.addView(btnAirSusp, btnLp());
 
         rightCol.addView(ctrlCard, ccLp);
         cols.addView(rightCol, rLp);
@@ -345,17 +360,18 @@ public class CockpitActivity extends Activity {
                 dmsFrameCount, dmsAttentionScore, dmsLatencyMs));
 
         sdvStateSummary.setText(String.format(
-                "EV SoC: %.0f%%  |  Mode: %s  |  Safety: %s\nPrecond: %s  |  Export: %dW  |  SDV Boost: %s",
+                "EV SoC: %.0f%%  |  Mode: %s  |  Safety: %s\nAir Susp: %s (%d mm)  |  Export: %dW  |  Precond: %s",
                 batterySoc, driveMode,
                 safetyState == 0 ? "ASIL-B OK" : (safetyState == 1 ? "DEGRADED" : "FAULT"),
-                batteryPrecond ? "ON" : "OFF",
+                airSuspension, rideHeightMm,
                 proPowerWatts,
-                boostUnlocked ? "UNLOCKED" : "LOCKED"));
+                batteryPrecond ? "ON" : "OFF"));
 
         btnDriveMode.setText("Drive Mode: " + driveMode + " (Tap to Cycle)");
         btnParkCam.setText("Front Parking Camera: " + (frontParkCam ? "ACTIVE" : "STANDBY"));
         btnPrecond.setText("EV Battery Preconditioning: " + (batteryPrecond ? "ON" : "OFF"));
         btnProPower.setText("Lilac Power Export (0x21400101): " + proPowerWatts + " W");
+        btnAirSusp.setText("Air Suspension (0x21400201): " + airSuspension + " · " + rideHeightMm + " mm");
         cameraView.invalidate();
     }
 
@@ -401,6 +417,8 @@ public class CockpitActivity extends Activity {
                     batteryPrecond = j.optBoolean("battery_precond", batteryPrecond);
                     boostUnlocked = j.optBoolean("boost_unlocked", boostUnlocked);
                     proPowerWatts = j.optInt("pro_power_watts", proPowerWatts);
+                    airSuspension = j.optString("feat_air_suspension", airSuspension);
+                    rideHeightMm = j.optInt("ride_height_mm", rideHeightMm);
                     runOnUiThread(this::refreshTextViews);
                 }
                 conn.disconnect();
