@@ -1,0 +1,25 @@
+{
+  "features": [
+    {
+      "slug": "air_suspension",
+      "title": "Lilac Active Air Suspension",
+      "description": "4-corner air suspension ride-height controller for CarsByD Lilac EV SUV (LOW_AERO 145mm, STANDARD 175mm, OFFROAD_HIGH 225mm, CAMP_LEVEL 190mm).",
+      "hardware_real": "SA8255P CAN-FD Air Suspension ECU + 4x Height Sensors",
+      "hardware_chd": "Cuttlefish vsoc StubAirSuspension AIDL + Host Fake Vehicle gRPC/HTTP",
+      "aidl_package": "vendor.carsbyd.airsuspension",
+      "aidl_interface": "IAirSuspension",
+      "vhal_property_name": "VENDOR_CARSBYD_AIR_SUSPENSION_MODE",
+      "vhal_property_id": "0x21400201",
+      "state_key": "feat_air_suspension",
+      "value_type": "enum",
+      "options": [
+        "LOW_AERO",
+        "STANDARD",
+        "OFFROAD_HIGH",
+        "CAMP_LEVEL"
+      ],
+      "default_value": "STANDARD",
+      "test_target_value": "OFFROAD_HIGH"
+    }
+  ]
+}
