@@ -30,6 +30,12 @@ FRAMES_DIR = os.environ.get("LILAC_CAM_FRAMES", str(ROOT / "cam_frames"))
 PROOF_DIR = ROOT / "proof"
 
 GEAR_TO_VHAL = {"P": 4, "R": 2, "N": 1, "D": 8}
+SUSPENSION_HEIGHTS = {
+    "LOW_AERO": 145,
+    "STANDARD": 175,
+    "OFFROAD_HIGH": 225,
+    "CAMP_LEVEL": 190,
+}
 
 STATE_LOCK = threading.Lock()
 STATE = {
@@ -50,6 +56,8 @@ STATE = {
     "battery_precond": False,
     "boost_unlocked": True,
     "pro_power_watts": 2400,
+    "feat_air_suspension": "STANDARD",
+    "ride_height_mm": 175,
     "scalable_ui_mode": "split_panel",
     "vhal_events_sent": 0,
     "last_vhal_cmd": "Ready",
@@ -122,6 +130,15 @@ def apply_patch(patch: dict):
             wh = round(soc / 100.0 * 98000.0, 1)
             vhal_calls.append(("0x11600309", str(wh), "EV_BATTERY_LEVEL"))
             vhal_calls.append(("0x11600308", str(STATE["range_km"] * 1000.0), "RANGE_REMAINING"))
+
+        if "feat_air_suspension" in patch:
+            mode = str(patch["feat_air_suspension"])
+            STATE["feat_air_suspension"] = mode
+            if mode in SUSPENSION_HEIGHTS:
+                STATE["ride_height_mm"] = SUSPENSION_HEIGHTS[mode]
+
+        if "ride_height_mm" in patch:
+            STATE["ride_height_mm"] = int(patch["ride_height_mm"])
 
         for k in ("drive_mode", "front_park_cam", "battery_precond", "boost_unlocked",
                   "pro_power_watts", "seatbelt_warn", "adas_active", "scalable_ui_mode"):
@@ -233,8 +250,15 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
 
       <div class="card">
-        <h2>Dynamic SDV Hardware Features</h2>
-        <div id="dynFeatures"></div>
+        <h2>Active Air Suspension (0x21400201) &amp; SDV Features</h2>
+        <div class="row"><span>Ride Height</span><strong id="suspVal">STANDARD · 175 mm</strong></div>
+        <div class="btns" id="suspBtns">
+          <button class="ctrl" data-s="LOW_AERO">LOW AERO (145mm)</button>
+          <button class="ctrl" data-s="STANDARD">STANDARD (175mm)</button>
+          <button class="ctrl" data-s="OFFROAD_HIGH">OFFROAD (225mm)</button>
+          <button class="ctrl" data-s="CAMP_LEVEL">CAMP (190mm)</button>
+        </div>
+        <div id="dynFeatures" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
@@ -364,7 +388,9 @@ function renderState() {
   document.getElementById('spdVal').textContent = Math.round(cur.speed_kmh || 0) + ' km/h';
   document.getElementById('soc').value = Math.round(cur.battery_soc || 84);
   document.getElementById('socVal').textContent = Math.round(cur.battery_soc || 84) + '% (' + Math.round(cur.range_km || 470) + ' km)';
+  document.getElementById('suspVal').textContent = (cur.feat_air_suspension || 'STANDARD') + ' · ' + (cur.ride_height_mm || 175) + ' mm';
   document.querySelectorAll('#gearBtns button').forEach(b => b.classList.toggle('active', b.dataset.g === cur.gear));
+  document.querySelectorAll('#suspBtns button').forEach(b => b.classList.toggle('active', b.dataset.s === cur.feat_air_suspension));
   document.querySelectorAll('#suiBtns button').forEach(b => b.classList.toggle('active', b.dataset.ui === cur.scalable_ui_mode));
   document.getElementById('sf0').classList.toggle('active', cur.safety_state === 0);
   document.getElementById('camBtn').classList.toggle('active', !!cur.front_park_cam);
@@ -445,6 +471,7 @@ async function createFeature() {
 document.getElementById('spd').addEventListener('change', e => patch({speed_kmh: Number(e.target.value)}));
 document.getElementById('soc').addEventListener('change', e => patch({battery_soc: Number(e.target.value)}));
 document.querySelectorAll('#gearBtns button').forEach(b => b.addEventListener('click', () => patch({gear: b.dataset.g})));
+document.querySelectorAll('#suspBtns button').forEach(b => b.addEventListener('click', () => patch({feat_air_suspension: b.dataset.s})));
 poll();
 setInterval(poll, 1500);
 </script>
