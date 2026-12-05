@@ -1,0 +1,134 @@
+{
+  "apiVersion": 1,
+  "vehicle": "CarsByD Lilac Electric SUV",
+  "modeledSoc": "Qualcomm SA8255P (Adreno 663 + Hexagon HTP v73)",
+  "properties": [
+    {
+      "property": "INFO_MAKE",
+      "propertyId": "0x11100101",
+      "defaultValue": {
+        "stringValue": "CarsByD"
+      }
+    },
+    {
+      "property": "INFO_MODEL",
+      "propertyId": "0x11100102",
+      "defaultValue": {
+        "stringValue": "Lilac EV SUV"
+      }
+    },
+    {
+      "property": "INFO_MODEL_YEAR",
+      "propertyId": "0x11400103",
+      "defaultValue": {
+        "int32Values": [
+          2027
+        ]
+      }
+    },
+    {
+      "property": "INFO_EV_BATTERY_CAPACITY",
+      "propertyId": "0x11600106",
+      "defaultValue": {
+        "floatValues": [
+          98000.0
+        ]
+      }
+    },
+    {
+      "property": "PERF_VEHICLE_SPEED",
+      "propertyId": "0x11600207",
+      "defaultValue": {
+        "floatValues": [
+          0.0
+        ]
+      }
+    },
+    {
+      "property": "GEAR_SELECTION",
+      "propertyId": "0x11400400",
+      "comment": "4=PARK, 2=REVERSE, 1=NEUTRAL, 8=DRIVE",
+      "defaultValue": {
+        "int32Values": [
+          4
+        ]
+      }
+    },
+    {
+      "property": "EV_BATTERY_LEVEL",
+      "propertyId": "0x11600309",
+      "defaultValue": {
+        "floatValues": [
+          82320.0
+        ]
+      }
+    },
+    {
+      "property": "EV_CHARGE_PORT_CONNECTED",
+      "propertyId": "0x1120030b",
+      "defaultValue": {
+        "int32Values": [
+          0
+        ]
+      }
+    },
+    {
+      "property": "RANGE_REMAINING",
+      "propertyId": "0x11600308",
+      "defaultValue": {
+        "floatValues": [
+          468000.0
+        ]
+      }
+    },
+    {
+      "property": "VENDOR_CARSBYD_DRIVE_MODE",
+      "propertyId": "0x21400101",
+      "comment": "0=ECO, 1=COMFORT, 2=LILAC_SPORT, 3=SNOW",
+      "defaultValue": {
+        "int32Values": [
+          1
+        ]
+      }
+    },
+    {
+      "property": "VENDOR_CARSBYD_DISPLAY_SAFETY_STATE",
+      "propertyId": "0x21400102",
+      "comment": "0=SAFE, 1=DEGRADED, 2=WATCHDOG_FAULT",
+      "defaultValue": {
+        "int32Values": [
+          0
+        ]
+      }
+    },
+    {
+      "property": "VENDOR_CARSBYD_FRONT_PARK_CAM_REQ",
+      "propertyId": "0x21200103",
+      "comment": "0=OFF, 1=ACTIVE (auto-triggers when speed < 10 km/h + park assist)",
+      "defaultValue": {
+        "int32Values": [
+          0
+        ]
+      }
+    },
+    {
+      "property": "VENDOR_CARSBYD_SDV_BOOST_UNLOCKED",
+      "propertyId": "0x21200104",
+      "comment": "OTA-controlled SDV feature flag",
+      "defaultValue": {
+        "int32Values": [
+          1
+        ]
+      }
+    },
+    {
+      "property": "VENDOR_CARSBYD_BATTERY_PRECOND",
+      "propertyId": "0x21200105",
+      "defaultValue": {
+        "int32Values": [
+          0
+        ]
+      }
+    }
+  ]
+}

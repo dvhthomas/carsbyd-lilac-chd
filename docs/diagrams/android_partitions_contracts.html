@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Android Partitions, Hard Contracts &amp; The CHD Cut</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .own-oem   { --own: var(--chart-3); }
+    .own-aosp  { --own: var(--chart-1); }
+    .own-soc   { --own: var(--chart-4); }
+    .own-odm   { --own: var(--chart-6); }
+    .own-cf    { --own: var(--chart-2); }
+    .own-bound { --own: var(--primary); }
+
+    .legend-dot { background-color: var(--own); }
+
+    /* SVG Partition Nodes */
+    .p-node { cursor: pointer; }
+    .p-node .p-bg {
+      fill: color-mix(in srgb, var(--own) 10%, var(--card));
+      stroke: color-mix(in srgb, var(--own) 55%, var(--border));
+      stroke-width: 1.5;
+      transition: fill 120ms ease, stroke 120ms ease, stroke-width 120ms ease;
+    }
+    .p-node:hover .p-bg {
+      fill: color-mix(in srgb, var(--own) 18%, var(--card));
+      stroke: var(--own);
+      stroke-width: 2;
+    }
+    .p-node.is-active .p-bg {
+      fill: color-mix(in srgb, var(--own) 22%, var(--card));
+      stroke: var(--own);
+      stroke-width: 2.5;
+    }
+    .p-node .p-stripe { fill: var(--own); }
+    .p-node .p-title {
+      fill: var(--foreground);
+      font-size: 13px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .p-node .p-sub {
+      fill: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .p-node .p-own {
+      fill: var(--own);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Clickable Hard Contract Boundaries */
+    .b-node { cursor: pointer; }
+    .b-node .b-line {
+      stroke: var(--muted-foreground);
+      stroke-width: 1.5;
+      stroke-dasharray: 5 4;
+      transition: stroke 120ms ease, stroke-width 120ms ease;
+    }
+    .b-node .b-pill {
+      fill: var(--background);
+      stroke: var(--border);
+      stroke-width: 1.25;
+      transition: fill 120ms ease, stroke 120ms ease;
+    }
+    .b-node .b-text {
+      fill: var(--foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .b-node:hover .b-line,
+    .b-node.is-active .b-line {
+      stroke: var(--primary);
+      stroke-width: 2;
+    }
+    .b-node:hover .b-pill,
+    .b-node.is-active .b-pill {
+      fill: color-mix(in srgb, var(--primary) 16%, var(--card));
+      stroke: var(--primary);
+      stroke-width: 1.75;
+    }
+
+    /* Special CHD Cut Line (Treble) */
+    .b-chd .b-line {
+      stroke: var(--primary);
+      stroke-width: 2.5;
+      stroke-dasharray: 7 4;
+    }
+    .b-chd .b-pill {
+      fill: color-mix(in srgb, var(--primary) 16%, var(--card));
+      stroke: var(--primary);
+      stroke-width: 2;
+    }
+    .b-chd.is-active .b-pill {
+      fill: color-mix(in srgb, var(--primary) 26%, var(--card));
+      stroke-width: 2.5;
+    }
+
+    .bracket-line {
+      stroke: var(--border);
+      stroke-width: 1.75;
+      fill: none;
+    }
+    .bracket-top { stroke: var(--chart-3); }
+    .bracket-bot { stroke: var(--chart-2); }
+    .bracket-lbl {
+      fill: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    /* Right-hand synchronized text rows */
+    .info-row {
+      border-left: 3px solid transparent;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .info-row:hover {
+      border-left-color: color-mix(in srgb, var(--own) 65%, transparent);
+      background-color: color-mix(in srgb, var(--own) 6%, transparent);
+    }
+    .info-row.is-active {
+      border-left-color: var(--own);
+      background-color: color-mix(in srgb, var(--own) 11%, var(--card));
+    }
+    .tag-pill {
+      background-color: color-mix(in srgb, var(--own) 16%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--own) 48%, var(--border));
+      color: var(--foreground);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-4">
+
+    <!-- Header -->
+    <header class="space-y-1 pb-3 border-b border-[var(--border)]">
+      <h1 class="text-base sm:text-lg font-bold tracking-tight text-[var(--foreground)]">
+        Android Partitions, Hard Contract Boundaries &amp; Where CHD Cuts
+      </h1>
+      <p class="text-xs text-[var(--muted-foreground)]">
+        Apps/Product at top, Bootloader/Hardware at bottom. Hover or click any <strong>partition</strong> OR any <strong>contract boundary line</strong> on the left to read its update rules and CHD behavior on the right.
+      </p>
+    </header>
+
+    <!-- Single-line Owner Legend -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      <span class="font-semibold text-[var(--muted-foreground)]">Partition Owner (on a physical device):</span>
+      <span class="own-oem inline-flex items-center gap-1.5 font-medium"><span class="w-3 h-3 rounded-sm legend-dot"></span>OEM</span>
+      <span class="own-aosp inline-flex items-center gap-1.5 font-medium"><span class="w-3 h-3 rounded-sm legend-dot"></span>Google / AOSP</span>
+      <span class="own-soc inline-flex items-center gap-1.5 font-medium"><span class="w-3 h-3 rounded-sm legend-dot"></span>SoC Provider</span>
+      <span class="own-odm inline-flex items-center gap-1.5 font-medium"><span class="w-3 h-3 rounded-sm legend-dot"></span>ODM</span>
+      <span class="own-cf inline-flex items-center gap-1.5 font-medium"><span class="w-3 h-3 rounded-sm legend-dot"></span>Replaced by Cuttlefish below CHD Cut</span>
+    </div>
+
+    <!-- Side-by-Side: SVG Diagram (Left) + Synchronized Text (Right) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT: Clean SVG Partition & Contract Stack -->
+      <div class="lg:col-span-7 lg:sticky lg:top-4 min-w-0">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 overflow-x-auto">
+          <svg id="part-svg" viewBox="0 0 620 644" class="w-full h-auto min-w-[480px] select-none" role="img" aria-label="Android partitions and hard contract boundaries diagram"></svg>
+        </div>
+      </div>
+
+      <!-- RIGHT: Synchronized Text List -->
+      <div class="lg:col-span-5 min-w-0">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] pb-2 border-b border-[var(--border)]">
+          Partitions, Contracts &amp; Independent Update Rules
+        </div>
+        <div id="details-list" class="divide-y divide-[var(--border)]"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const ITEMS = [
+      {
+        id: 'product',
+        kind: 'partition',
+        owner: 'oem',
+        ownerLabel: 'OEM',
+        storage: 'super.img (dynamic)',
+        chdStatus: 'Kept from Physical Device',
+        rect: { x: 108, y: 14, w: 496, h: 58 },
+        title: 'product.img',
+        sub: 'OEM apps, SystemUI, RRO overlays, GMS, carrier configs',
+        what: 'Device/brand-specific software that does not depend on the SoC: OEM apps, custom UI, overlays, and regional/carrier configs.',
+        updateRule: 'Can be updated independently of system.img (as long as it sticks to the Product Interface below) and completely independently of SoC vendor updates.',
+        chdRule: 'Kept verbatim from your physical device build (--framework_target_files_zip).'
+      },
+      {
+        id: 'contract-product',
+        kind: 'boundary',
+        owner: 'bound',
+        ownerLabel: 'Hard Boundary',
+        y: 88,
+        label: 'Contract 1: Product Interface · @SystemApi · Stable AIDL',
+        title: 'Boundary 1: Product Interface & System APIs',
+        what: 'Separates product.img from system.img. Apps and native code in product.img may only use public SDK, @SystemApi, Stable AIDL, and LL-NDK libraries — not private framework internals.',
+        updateRule: 'Allows OEMs to update product UX/apps without modifying AOSP system, and lets Android OS upgrades happen without rewriting product.',
+        chdRule: 'Both sides of this boundary stay together inside the physical device’s framework ZIP.'
+      },
+      {
+        id: 'system-ext',
+        kind: 'partition',
+        owner: 'oem',
+        ownerLabel: 'OEM',
+        storage: 'super.img (dynamic)',
+        chdStatus: 'Kept from Physical Device',
+        rect: { x: 108, y: 106, w: 184, h: 96 },
+        title: 'system_ext.img',
+        sub: 'OEM system extensions',
+        what: 'OEM or carrier extensions that ARE allowed to call private/tightly-coupled Android system APIs (unlike product.img).',
+        updateRule: 'SOFT boundary with system.img — must be updated TOGETHER with system.img during an OS upgrade (cannot float independently of system).',
+        chdRule: 'Kept verbatim from your physical device build (--framework_target_files_zip).'
+      },
+      {
+        id: 'system',
+        kind: 'partition',
+        owner: 'aosp',
+        ownerLabel: 'Google / AOSP',
+        storage: 'super.img + Mainline .apex',
+        chdStatus: 'Kept from Physical Device',
+        rect: { x: 302, y: 106, w: 302, h: 56 },
+        title: 'system.img (+ Mainline)',
+        sub: 'Core Android OS, ART, CarService, APEXes',
+        what: 'Core AOSP framework, ART runtime, CarService, bionic, and modular Project Mainline APEXes (Media, Wi-Fi, Bluetooth, Permissions, ART).',
+        updateRule: 'Two levels: (1) Mainline APEX modules update independently every month via Google Play System Updates over stable Module APIs; (2) full system.img updates via OS OTA without needing a new vendor.img.',
+        chdRule: 'Kept verbatim from your physical device build (--framework_target_files_zip).'
+      },
+      {
+        id: 'init-boot',
+        kind: 'partition',
+        owner: 'aosp',
+        ownerLabel: 'Google / AOSP',
+        storage: 'Dedicated GPT partition',
+        chdStatus: 'Kept from Physical Device*',
+        rect: { x: 302, y: 168, w: 302, h: 34 },
+        singleLine: true,
+        title: 'init_boot.img',
+        sub: 'Generic ramdisk (init)',
+        what: 'Introduced in Android 13 to pull the generic Android ramdisk (init) out of boot.img so the ramdisk updates with the Android OS instead of the kernel.',
+        updateRule: 'Updates together with system.img on OS upgrades, independent of boot.img (kernel) and vendor_boot.img (SoC drivers).',
+        chdRule: 'Lives above the vendor split (paired with the framework / init version during CHD merge).'
+      },
+      {
+        id: 'contract-treble',
+        kind: 'boundary',
+        isChdCut: true,
+        owner: 'bound',
+        ownerLabel: 'CHD CUT LINE',
+        y: 224,
+        label: '✂ CHD CUT — Project Treble: AIDL HALs · VINTF · LL-NDK',
+        title: 'Boundary 2: Project Treble (THE CHD CUT)',
+        what: 'The #1 hard contract in Android, enforced at boot & OTA by libvintf: (1) Versioned AIDL HALs (VHAL, Camera, EVS, Audio, KeyMint) over Binder; (2) VINTF Manifest ↔ Compatibility Matrix checks; (3) LL-NDK stable C libs; (4) split SELinux policy.',
+        updateRule: 'Enables upgrading the entire Android OS (product + system_ext + system + init_boot) WITHOUT touching vendor/odm (Google Requirements Freeze / GRF) — or swapping the hardware layer underneath.',
+        chdRule: 'THIS IS WHERE CHD KICKS IN. build_cf_hybrid_device.py slices your physical build right here, keeps everything above, and plugs Cuttlefish’s virtual vendor/kernel/bootloader below.'
+      },
+      {
+        id: 'vendor',
+        kind: 'partition',
+        owner: 'soc',
+        ownerLabel: 'SoC Provider',
+        storage: 'super.img (dynamic)',
+        chdStatus: 'Replaced by Cuttlefish',
+        rect: { x: 108, y: 246, w: 312, h: 60 },
+        title: 'vendor.img',
+        sub: 'SoC HALs (VHAL, Camera, GPU, RIL, Audio)',
+        what: 'User-space Hardware Abstraction Layers (AIDL HALs) and GPU drivers that talk to the actual silicon (Qualcomm, MediaTek, etc.).',
+        updateRule: 'Frozen across multiple Android OS releases (GRF) — updated only by SoC BSP drops or vendor security patches, without breaking system.img.',
+        chdRule: 'REPLACED by Cuttlefish’s vendor.img (virtual HALs, GRPCVehicleHardware, gfxstream). Optional OEM stub HALs can be layered here.'
+      },
+      {
+        id: 'odm',
+        kind: 'partition',
+        owner: 'odm',
+        ownerLabel: 'ODM',
+        storage: 'super.img (dynamic)',
+        chdStatus: 'Replaced by Cuttlefish',
+        rect: { x: 430, y: 246, w: 174, h: 60 },
+        title: 'odm.img',
+        sub: 'Board / SKU HALs',
+        what: 'Board-specific HAL overrides and configs (specific OLED panel, touch IC, fingerprint, NFC, car camera routing) layered over one SoC vendor.img.',
+        updateRule: 'Lets one SoC vendor.img run on multiple physical board SKUs; updated independently per board SKU.',
+        chdRule: 'REPLACED by Cuttlefish’s virtual odm.img (or used as a hook for custom OEM mock HALs in CHD).'
+      },
+      {
+        id: 'contract-uapi',
+        kind: 'boundary',
+        owner: 'bound',
+        ownerLabel: 'Hard Boundary',
+        y: 324,
+        label: 'Contract 3: Linux Kernel UAPI · Binder · V4L2 · DRM · VINTF',
+        title: 'Boundary 3: User Space ↔ Linux Kernel (UAPI)',
+        what: 'Standard Linux syscall ABI, ioctls (/dev/binder, DRM/KMS, V4L2, netlink) plus VINTF kernel-config requirements verified at boot.',
+        updateRule: 'Allows updating the Linux kernel independently of Android user space (both system and vendor) as long as UAPI and required kernel configs stay intact.',
+        chdRule: 'Both real devices and Cuttlefish use standard Linux UAPI (e.g., /dev/video0 V4L2 for cameras, DRM for display).'
+      },
+      {
+        id: 'boot',
+        kind: 'partition',
+        owner: 'aosp',
+        ownerLabel: 'Google / AOSP',
+        storage: 'Dedicated GPT partition',
+        chdStatus: 'Cuttlefish GKI build',
+        rect: { x: 108, y: 342, w: 243, h: 58 },
+        title: 'boot.img',
+        sub: 'GKI Core Linux Kernel',
+        what: 'Contains ONLY Google’s precompiled Generic Kernel Image (GKI) — no ramdisk, no SoC drivers.',
+        updateRule: 'Google can push GKI kernel updates (security/LTS fixes) independently of SoC drivers (vendor_boot/vendor_dlkm), updated as a pair with system_dlkm.img.',
+        chdRule: 'Same Google GKI kernel concept; in CHD it comes from the Cuttlefish build so its exact KMI build matches Cuttlefish’s VirtIO modules.'
+      },
+      {
+        id: 'system-dlkm',
+        kind: 'partition',
+        owner: 'aosp',
+        ownerLabel: 'Google / AOSP',
+        storage: 'super.img (dynamic)',
+        chdStatus: 'Cuttlefish GKI build',
+        rect: { x: 361, y: 342, w: 243, h: 58 },
+        title: 'system_dlkm.img',
+        sub: 'GKI signed kernel modules',
+        what: 'Loadable kernel modules built alongside the GKI core kernel (e.g., generic filesystem/network modules).',
+        updateRule: 'Always updated TOGETHER with boot.img (exact GKI kernel version match), independently of vendor_dlkm.img.',
+        chdRule: 'Paired with Cuttlefish’s boot.img so the GKI kernel + GKI modules match.'
+      },
+      {
+        id: 'contract-kmi',
+        kind: 'boundary',
+        owner: 'bound',
+        ownerLabel: 'Hard Boundary',
+        y: 418,
+        label: 'Contract 4: GKI KMI (Frozen Kernel Module Symbol ABI)',
+        title: 'Boundary 4: GKI Kernel Module Interface (KMI)',
+        what: 'A frozen, CRC-checked list of exported Linux kernel symbols (abi_gki_aarch64) that out-of-tree vendor/ODM kernel modules are allowed to call.',
+        updateRule: 'The hard contract that lets Google update boot.img + system_dlkm.img WITHOUT requiring SoC vendors or ODMs to recompile their kernel drivers.',
+        chdRule: 'Cuttlefish’s VirtIO drivers (below) link against the exact same GKI KMI that real SoC drivers use.'
+      },
+      {
+        id: 'vendor-dlkm',
+        kind: 'partition',
+        owner: 'soc',
+        ownerLabel: 'SoC Provider',
+        storage: 'vendor_boot (GPT) + vendor_dlkm (super)',
+        chdStatus: 'Replaced by Cuttlefish',
+        rect: { x: 108, y: 436, w: 312, h: 60 },
+        title: 'vendor_boot + vendor_dlkm',
+        sub: 'SoC kernel drivers, vendor ramdisk & DTB',
+        what: 'Early-boot SoC drivers + Device Tree Blobs (vendor_boot.img) and dynamically loaded SoC drivers (vendor_dlkm.img: GPU KMD, ISP, modem, PMIC).',
+        updateRule: 'Updated independently of Google’s GKI boot.img via the frozen KMI contract, and independently of system.img.',
+        chdRule: 'REPLACED by Cuttlefish’s VirtIO kernel modules (virtio-blk, virtio-gpu, virtio-vsock, mac80211_hwsim).'
+      },
+      {
+        id: 'odm-dlkm',
+        kind: 'partition',
+        owner: 'odm',
+        ownerLabel: 'ODM',
+        storage: 'super.img (dynamic)',
+        chdStatus: 'Replaced by Cuttlefish',
+        rect: { x: 430, y: 436, w: 174, h: 60 },
+        title: 'odm_dlkm.img',
+        sub: 'Board peripheral drivers',
+        what: 'Out-of-tree kernel modules for board-specific peripherals (touchscreen IC, display panel, fingerprint, NFC) kept separate from the SoC’s vendor_dlkm.',
+        updateRule: 'Updates per board SKU without rebuilding SoC vendor_dlkm or Google’s GKI boot.img.',
+        chdRule: 'REPLACED by Cuttlefish virtual input/display drivers (not present as physical peripheral drivers in CHD).'
+      },
+      {
+        id: 'contract-avb',
+        kind: 'boundary',
+        owner: 'bound',
+        ownerLabel: 'Hard Boundary',
+        y: 514,
+        label: 'Contract 5: Boot Image Header v4 · Chained AVB (vbmeta*)',
+        title: 'Boundary 5: Boot Header v4 & Chained AVB (vbmeta)',
+        what: 'Standard boot image layout separating kernel (boot), generic ramdisk (init_boot), and vendor ramdisk (vendor_boot), plus cryptographic AVB chains (vbmeta.img → vbmeta_system, vbmeta_vendor, vbmeta_*_dlkm).',
+        updateRule: 'Chained vbmeta lets OEM/Google update and re-sign system partitions without needing the SoC vendor to re-sign vendor partitions (and vice versa).',
+        chdRule: 'build_cf_hybrid_device.py regenerates top-level vbmeta descriptors after merging the two builds so AVB passes on boot.'
+      },
+      {
+        id: 'bootloader',
+        kind: 'partition',
+        owner: 'soc',
+        ownerLabel: 'SoC Provider',
+        storage: 'Dedicated flash + Hardware',
+        chdStatus: 'Replaced by Cuttlefish + Host',
+        rect: { x: 108, y: 532, w: 496, h: 62 },
+        title: 'bootloader + vbmeta*.img (+ Hardware)',
+        sub: 'SoC BootROM/ABL/TEE → Cuttlefish U-Boot/GBL + crosvm + KVM',
+        what: 'Verifies vbmeta cryptographic chains, handles A/B slots and fastboot, initializes RAM/hardware, and hands off to boot.img + init_boot.img + vendor_boot.img.',
+        updateRule: 'Firmware updates come from SoC/OEM firmware drops; independent of Android OS/GKI updates as long as Boot Header v4 & AVB contracts hold.',
+        chdRule: 'REPLACED by Cuttlefish’s U-Boot / GBL virtual bootloader running inside crosvm on a Linux KVM server.'
+      }
+    ];
+
+    let activeId = 'contract-treble';
+
+    function renderSvg() {
+      const svg = document.getElementById('part-svg');
+      const out = [];
+
+      // Left margin brackets showing the CHD Cut unmistakably
+      out.push(`
+        <path class="bracket-line bracket-top" d="M 98 18 L 88 18 L 88 198 L 98 198" />
+        <text class="bracket-lbl" x="80" y="96" text-anchor="end">CHD:</text>
+        <text class="bracket-lbl" x="80" y="112" text-anchor="end">KEPT FROM</text>
+        <text class="bracket-lbl" x="80" y="128" text-anchor="end">PHYSICAL</text>
+        <text class="bracket-lbl" x="80" y="144" text-anchor="end">DEVICE</text>
+
+        <path class="bracket-line bracket-bot" d="M 98 250 L 88 250 L 88 590 L 98 590" />
+        <text class="bracket-lbl" x="80" y="400" text-anchor="end">CHD:</text>
+        <text class="bracket-lbl" x="80" y="416" text-anchor="end">REPLACED</text>
+        <text class="bracket-lbl" x="80" y="432" text-anchor="end">BY</text>
+        <text class="bracket-lbl" x="80" y="448" text-anchor="end">CUTTLEFISH</text>
+      `);
+
+      // Subtle footer caption inside SVG
+      out.push(`
+        <text x="356" y="624" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">
+          Top = Apps &amp; OEM UX  ·  Dashed lines = Hard Update Contracts  ·  Bottom = Bootloader &amp; Hardware
+        </text>
+      `);
+
+      for (const item of ITEMS) {
+        const isActive = item.id === activeId;
+        if (item.kind === 'boundary') {
+          const pillW = Math.min(490, item.label.length * 6.7 + 26);
+          const pillX = 356 - pillW / 2;
+          const pillH = item.isChdCut ? 26 : 22;
+          const cls = item.isChdCut ? 'b-node b-chd' : 'b-node';
+          out.push(`
+            <g class="${cls} ${isActive ? 'is-active' : ''}" data-item-id="${item.id}">
+              <line class="b-line" x1="${item.isChdCut ? 12 : 108}" y1="${item.y}" x2="604" y2="${item.y}" />
+              <rect class="b-pill" x="${pillX}" y="${item.y - pillH / 2}" width="${pillW}" height="${pillH}" rx="${pillH / 2}" />
+              <text class="b-text" x="356" y="${item.y + 4}" text-anchor="middle">${item.label}</text>
+            </g>
+          `);
+        } else {
+          const r = item.rect;
+          const ownCls = `own-${item.owner}`;
+          if (item.singleLine) {
+            out.push(`
+              <g class="p-node ${ownCls} ${isActive ? 'is-active' : ''}" data-item-id="${item.id}">
+                <rect class="p-bg" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="7" />
+                <rect class="p-stripe" x="${r.x}" y="${r.y}" width="6" height="${r.h}" rx="3" />
+                <text class="p-title" x="${r.x + 14}" y="${r.y + 21}">${item.title}</text>
+                <text class="p-sub" x="${r.x + 124}" y="${r.y + 21}">${item.sub}</text>
+              </g>
+            `);
+          } else {
+            const topPad = r.h > 80 ? 16 : 0;
+            out.push(`
+              <g class="p-node ${ownCls} ${isActive ? 'is-active' : ''}" data-item-id="${item.id}">
+                <rect class="p-bg" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="7" />
+                <rect class="p-stripe" x="${r.x}" y="${r.y}" width="6" height="${r.h}" rx="3" />
+                <text class="p-own" x="${r.x + 14}" y="${r.y + 17 + topPad}">${item.ownerLabel}</text>
+                <text class="p-title" x="${r.x + 14}" y="${r.y + 34 + topPad}">${item.title}</text>
+                <text class="p-sub" x="${r.x + 14}" y="${r.y + 50 + topPad}">${item.sub}</text>
+              </g>
+            `);
+          }
+        }
+      }
+
+      svg.innerHTML = out.join('');
+
+      svg.querySelectorAll('[data-item-id]').forEach(el => {
+        el.addEventListener('mouseenter', () => setActive(el.dataset.itemId, false));
+        el.addEventListener('click', () => setActive(el.dataset.itemId, true));
+      });
+    }
+
+    function renderList() {
+      const list = document.getElementById('details-list');
+      list.innerHTML = ITEMS.map(item => {
+        const ownCls = `own-${item.owner}`;
+        const isActive = item.id === activeId;
+        const badge = item.kind === 'boundary'
+          ? (item.isChdCut ? 'CHD CUT CONTRACT' : 'HARD CONTRACT')
+          : `${item.ownerLabel} · ${item.storage}`;
+
+        return `
+          <div data-row-id="${item.id}" class="info-row ${ownCls} px-3 py-3 cursor-pointer space-y-1.5 ${isActive ? 'is-active' : ''}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm font-bold text-[var(--foreground)]">${item.title}</span>
+              <span class="tag-pill px-2 py-0.5 rounded-full text-xs font-semibold">${badge}</span>
+            </div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">${item.what}</p>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              <strong class="text-[var(--foreground)]">Independent updates:</strong> ${item.updateRule}
+            </p>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              <strong class="text-[var(--foreground)]">In CHD:</strong> ${item.chdRule}
+            </p>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-row-id]').forEach(el => {
+        el.addEventListener('mouseenter', () => setActive(el.dataset.rowId, false));
+        el.addEventListener('click', () => setActive(el.dataset.rowId, false));
+      });
+    }
+
+    function setActive(id, scrollRight) {
+      if (activeId === id && !scrollRight) return;
+      activeId = id;
+
+      document.querySelectorAll('#part-svg [data-item-id]').forEach(el => {
+        el.classList.toggle('is-active', el.dataset.itemId === activeId);
+      });
+      document.querySelectorAll('#details-list [data-row-id]').forEach(el => {
+        const match = el.dataset.rowId === activeId;
+        el.classList.toggle('is-active', match);
+        if (match && scrollRight) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
+
+    renderSvg();
+    renderList();
+  </script>
+</body>
+</html>

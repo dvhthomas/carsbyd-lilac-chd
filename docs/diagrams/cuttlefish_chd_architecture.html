@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Android Cuttlefish (CHD) Architecture Diagram</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .own-oem   { --own: var(--chart-3); }
+    .own-aosp  { --own: var(--chart-1); }
+    .own-cf    { --own: var(--chart-2); }
+    .own-soc   { --own: var(--chart-4); }
+    .own-odm   { --own: var(--chart-6); }
+    .own-infra { --own: var(--chart-5); }
+
+    .legend-dot {
+      background-color: var(--own);
+    }
+
+    /* SVG block interactions */
+    .svg-node {
+      cursor: pointer;
+      transition: opacity 120ms ease;
+    }
+    .svg-node .node-bg {
+      fill: color-mix(in srgb, var(--own) 10%, var(--card));
+      stroke: color-mix(in srgb, var(--own) 55%, var(--border));
+      stroke-width: 1.5;
+      transition: fill 120ms ease, stroke 120ms ease, stroke-width 120ms ease;
+    }
+    .svg-node:hover .node-bg {
+      fill: color-mix(in srgb, var(--own) 18%, var(--card));
+      stroke: var(--own);
+      stroke-width: 2;
+    }
+    .svg-node.is-active .node-bg {
+      fill: color-mix(in srgb, var(--own) 22%, var(--card));
+      stroke: var(--own);
+      stroke-width: 2.5;
+    }
+    .svg-node .node-stripe {
+      fill: var(--own);
+    }
+    .svg-node .node-title {
+      fill: var(--foreground);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .svg-node .node-sub {
+      fill: var(--muted-foreground);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .svg-node .node-owner-bg {
+      fill: color-mix(in srgb, var(--own) 22%, var(--card));
+      stroke: color-mix(in srgb, var(--own) 65%, transparent);
+      stroke-width: 1;
+    }
+    .svg-node .node-owner-text {
+      fill: var(--foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .svg-bracket {
+      stroke: var(--border);
+      stroke-width: 1.5;
+      fill: none;
+    }
+    .svg-bracket-label {
+      fill: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .svg-seam-line {
+      stroke: var(--primary);
+      stroke-width: 1.5;
+      stroke-dasharray: 6 4;
+    }
+    .svg-seam-bg {
+      fill: var(--card);
+      stroke: var(--primary);
+      stroke-width: 1.25;
+    }
+    .svg-seam-text {
+      fill: var(--foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .svg-bus-line {
+      stroke: var(--muted-foreground);
+      stroke-width: 1.25;
+      stroke-dasharray: 4 4;
+    }
+    .svg-bus-bg {
+      fill: var(--background);
+      stroke: var(--border);
+      stroke-width: 1;
+    }
+    .svg-bus-text {
+      fill: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Clean box-free synchronized text rows on the right */
+    .note-row {
+      border-left: 3px solid transparent;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .note-row:hover {
+      border-left-color: color-mix(in srgb, var(--own) 65%, transparent);
+      background-color: color-mix(in srgb, var(--own) 6%, transparent);
+    }
+    .note-row.is-active {
+      border-left-color: var(--own);
+      background-color: color-mix(in srgb, var(--own) 11%, var(--card));
+    }
+
+    .owner-tag {
+      background-color: color-mix(in srgb, var(--own) 16%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--own) 50%, var(--border));
+      color: var(--foreground);
+    }
+
+    .mode-active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-4">
+
+    <!-- Minimal Header + Mode Toggle -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="space-y-0.5 min-w-0">
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-[var(--foreground)]">
+          Cuttlefish Hybrid Device (CHD) Stack — Apps at Top, Hardware at Bottom
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Every block has <strong>one single owner</strong>. Hover or click any block in the diagram to highlight its codebase details on the right.
+        </p>
+      </div>
+
+      <div class="inline-flex p-1 rounded-lg bg-[var(--card)] border border-[var(--border)] shrink-0 self-start md:self-auto">
+        <button type="button" data-mode="chd" class="mode-btn px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer">
+          CHD (Cuttlefish Hybrid)
+        </button>
+        <button type="button" data-mode="physical" class="mode-btn px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer">
+          Physical Phone
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-line Owner Key -->
+    <div id="legend" class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--foreground)]"></div>
+
+    <!-- Side-by-Side Layout: Clean SVG Diagram (Left) + Clean Highlighted Text (Right) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT: Actual SVG Block Diagram (sticky on desktop) -->
+      <div class="lg:col-span-7 lg:sticky lg:top-4 min-w-0">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 overflow-x-auto">
+          <svg id="arch-svg" viewBox="0 0 620 584" class="w-full h-auto min-w-[460px] select-none" role="img" aria-label="Cuttlefish Hybrid Device architecture stack diagram"></svg>
+        </div>
+      </div>
+
+      <!-- RIGHT: Synchronized Plain-Text Notes (no heavy nested boxes) -->
+      <div class="lg:col-span-5 min-w-0">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)] pb-2 border-b border-[var(--border)]">
+          Layer Breakdown &amp; AOSP Codebase Mapping
+        </div>
+        <div id="notes-list" class="divide-y divide-[var(--border)]"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const OWNERS = {
+      oem:   { name: 'OEM', cls: 'own-oem' },
+      aosp:  { name: 'Google / AOSP', cls: 'own-aosp' },
+      cf:    { name: 'Google / Cuttlefish', cls: 'own-cf' },
+      soc:   { name: 'SoC Provider', cls: 'own-soc' },
+      odm:   { name: 'ODM', cls: 'own-odm' },
+      infra: { name: 'Server / Cloud', cls: 'own-infra' }
+    };
+
+    // Strict 1-owner-per-block definitions for each mode, strictly TOP (Apps) -> BOTTOM (Hardware)
+    const CONFIGS = {
+      chd: {
+        legendKeys: ['oem', 'aosp', 'cf', 'infra'],
+        brackets: [
+          { y1: 18,  y2: 90,  lines: ['PHYSICAL', 'DEVICE', 'ZIP'] },
+          { y1: 140, y2: 374, lines: ['CUTTLEFISH', 'VENDOR', 'ZIP'] },
+          { y1: 422, y2: 564, lines: ['LINUX', 'HOST'] }
+        ],
+        seam: {
+          y: 114,
+          label: 'CHD Merge Seam (Project Treble) — build_cf_hybrid_device.py'
+        },
+        bus: {
+          y: 398,
+          label: 'VirtIO PCI Bus (Guest VM ↔ Linux Host)'
+        },
+        nodes: [
+          {
+            id: 'oem-ui',
+            x: 108, y: 18, w: 244, h: 72,
+            owner: 'oem',
+            title: 'OEM Apps, UI & Overlays',
+            sub: 'product.img, system_ext.img',
+            desc: 'Your real phone’s SystemUI, OEM apps, GMS, carrier configs, and RRO overlays. Taken verbatim from the physical device’s framework target-files ZIP.',
+            paths: ['device/<oem>/<device>/', 'vendor/<oem>/', 'packages/apps/']
+          },
+          {
+            id: 'aosp-fw',
+            x: 364, y: 18, w: 244, h: 72,
+            owner: 'aosp',
+            title: 'Android Framework & ART',
+            sub: 'system.img, init_boot.img',
+            desc: 'Core Android OS services, ART runtime, bionic, Mainline APEX modules, and generic init ramdisk. Built together with the OEM’s physical device framework ZIP.',
+            paths: ['frameworks/base/, frameworks/native/', 'system/core/, system/sepolicy/', 'art/, bionic/, packages/modules/']
+          },
+          {
+            id: 'cf-hals',
+            x: 108, y: 140, w: 500, h: 70,
+            owner: 'cf',
+            title: 'Virtual HALs & Virtual GPU (vsoc)',
+            sub: 'vendor.img, odm.img  (replaces SoC & ODM HALs)',
+            desc: 'Cuttlefish’s virtual HAL implementations (RIL, camera, sensors, audio, GNSS, KeyMint) plus guest gfxstream/Mesa GPU drivers. Replaces the SoC vendor BSP and ODM HALs.',
+            paths: ['device/google/cuttlefish/guest/hals/', 'device/google/cuttlefish/shared/', 'hardware/google/gfxstream/, external/mesa3d/']
+          },
+          {
+            id: 'gki',
+            x: 108, y: 222, w: 230, h: 70,
+            owner: 'aosp',
+            title: 'GKI Core Kernel',
+            sub: 'boot.img, system_dlkm',
+            desc: 'Standard Google Generic Kernel Image (Android Common Kernel). Same core Linux kernel binary used by both Cuttlefish and real Android 15+ phones.',
+            paths: ['kernel/common', 'device/google/cuttlefish_prebuilts/kernel/']
+          },
+          {
+            id: 'cf-mods',
+            x: 350, y: 222, w: 258, h: 70,
+            owner: 'cf',
+            title: 'VirtIO Kernel Modules',
+            sub: 'vendor_boot, vendor_dlkm',
+            desc: 'Upstream VirtIO drivers (virtio-blk, virtio-gpu, virtio-vsock, virtio-snd) and virtual Wi-Fi (mac80211_hwsim). Replaces physical SoC and ODM kernel drivers.',
+            paths: ['common-modules/virtual-device/']
+          },
+          {
+            id: 'cf-boot',
+            x: 108, y: 304, w: 500, h: 70,
+            owner: 'cf',
+            title: 'Virtual Bootloader (U-Boot / GBL) & AVB',
+            sub: 'bootloader, vbmeta*.img, GPT composite disk',
+            desc: 'Boots inside the VM, verifies AVB signatures re-signed during the CHD merge, handles A/B slots and fastboot—replacing the SoC BootROM/ABL/TrustZone firmware.',
+            paths: ['u-boot (cuttlefish_prebuilts/bootloader/)', 'bootable/libbootloader/ (GBL)', 'external/avb/']
+          },
+          {
+            id: 'cf-host',
+            x: 108, y: 422, w: 500, h: 68,
+            owner: 'cf',
+            title: 'crosvm VMM, WebRTC & Radio Simulators',
+            sub: 'cvd-host_package (launch_cvd, crosvm, gfxstream, netsim)',
+            desc: 'Runs in Linux host user space outside the VM. crosvm runs the guest VM, WebRTC streams display/touch to a browser, gfxstream renders GPU calls, and netsim/rootcanal/wmediumd simulate radios.',
+            paths: ['external/crosvm/', 'device/google/cuttlefish/host/', 'tools/netsim/, hardware/google/gfxstream/']
+          },
+          {
+            id: 'host-hw',
+            x: 108, y: 502, w: 500, h: 64,
+            owner: 'infra',
+            title: 'Linux KVM Host Kernel & Server Hardware',
+            sub: '/dev/kvm, vhost-vsock · x86_64 or ARM64 server / cloud VM',
+            desc: 'The physical bottom layer running your CHD fleet (developer Linux workstation, on-prem CI server, or GCE cloud VM). ARM64 servers run ARM64 phone builds natively.',
+            paths: ['Host Linux Kernel (KVM, vhost-vsock, TAP)', 'Your workstation / CI farm / Cloud VM']
+          }
+        ]
+      },
+
+      physical: {
+        legendKeys: ['oem', 'aosp', 'odm', 'soc'],
+        brackets: [
+          { y1: 18,  y2: 90,  lines: ['ABOVE', 'TREBLE'] },
+          { y1: 140, y2: 374, lines: ['BELOW', 'TREBLE', '(BSP)'] },
+          { y1: 422, y2: 564, lines: ['PHYSICAL', 'HARDWARE'] }
+        ],
+        seam: {
+          y: 114,
+          label: 'Project Treble / VINTF Boundary (AIDL HALs)'
+        },
+        bus: {
+          y: 398,
+          label: 'Physical Silicon Buses (AXI, PCIe, MIPI DSI/CSI, UFS, I2C)'
+        },
+        nodes: [
+          {
+            id: 'oem-ui',
+            x: 108, y: 18, w: 244, h: 72,
+            owner: 'oem',
+            title: 'OEM Apps, UI & Overlays',
+            sub: 'product.img, system_ext.img',
+            desc: 'Identical to CHD! Owned by the phone OEM (SystemUI, OEM apps, GMS, carrier configs, overlays). This is the exact build CHD copies onto Cuttlefish.',
+            paths: ['device/<oem>/<device>/', 'vendor/<oem>/', 'packages/apps/']
+          },
+          {
+            id: 'aosp-fw',
+            x: 364, y: 18, w: 244, h: 72,
+            owner: 'aosp',
+            title: 'Android Framework & ART',
+            sub: 'system.img, init_boot.img',
+            desc: 'Identical to CHD! Core AOSP framework, ART, bionic, Mainline APEXes, and generic init ramdisk.',
+            paths: ['frameworks/base/, frameworks/native/', 'system/core/, system/sepolicy/', 'art/, bionic/, packages/modules/']
+          },
+          {
+            id: 'odm-hals',
+            x: 108, y: 140, w: 196, h: 70,
+            owner: 'odm',
+            title: 'Board Peripheral HALs',
+            sub: 'odm.img',
+            desc: 'Board-specific peripheral configs and HALs for the chosen OLED panel, fingerprint sensor, touch IC, NFC chip, and camera module. Swapped out in CHD.',
+            paths: ['device/<oem>/<board>/odm/', 'vendor/<odm>/']
+          },
+          {
+            id: 'soc-hals',
+            x: 316, y: 140, w: 292, h: 70,
+            owner: 'soc',
+            title: 'SoC HALs & GPU Drivers',
+            sub: 'vendor.img (ISP, RIL, Adreno/Mali)',
+            desc: 'Proprietary SoC vendor BSP HALs for camera ISP, cellular modem RIL, audio DSP, power/thermal, DRM, and GPU Vulkan/GLES blobs. Swapped out in CHD.',
+            paths: ['vendor/<soc>/  (Qualcomm, MediaTek, etc.)', 'hardware/<soc>/']
+          },
+          {
+            id: 'gki',
+            x: 108, y: 222, w: 230, h: 70,
+            owner: 'aosp',
+            title: 'GKI Core Kernel',
+            sub: 'boot.img, system_dlkm',
+            desc: 'Same Google/AOSP Generic Kernel Image used in CHD — mandatory on modern Android devices.',
+            paths: ['kernel/common']
+          },
+          {
+            id: 'soc-mods',
+            x: 350, y: 222, w: 258, h: 70,
+            owner: 'soc',
+            title: 'SoC & Peripheral Drivers',
+            sub: 'vendor_boot, vendor_dlkm, odm_dlkm',
+            desc: 'Out-of-tree kernel drivers for the real GPU, modem, PMIC, display DSI, camera sensors, and touch controller. Must be brought up on real hardware (not tested by CHD).',
+            paths: ['Out-of-tree SoC BSP & ODM kernel modules']
+          },
+          {
+            id: 'soc-boot',
+            x: 108, y: 304, w: 500, h: 70,
+            owner: 'soc',
+            title: 'BootROM, XBL / ABL & TrustZone Firmware',
+            sub: 'SoC Firmware, TEE / StrongBox, vbmeta',
+            desc: 'Proprietary SoC secure boot chain and EL3 TrustZone firmware locked to hardware Root-of-Trust fuses. Replaced by U-Boot/GBL + secure_env in CHD.',
+            paths: ['Proprietary SoC firmware images (outside AOSP)']
+          },
+          {
+            id: 'soc-silicon',
+            x: 108, y: 422, w: 244, h: 144,
+            owner: 'soc',
+            title: 'SoC Silicon',
+            sub: 'CPU · GPU · Modem · ISP · NPU',
+            desc: 'The physical System-on-Chip (Snapdragon, Dimensity, Exynos, Tensor). Runs Android natively without a host VMM.',
+            paths: ['Physical silicon (no AOSP code)']
+          },
+          {
+            id: 'odm-hw',
+            x: 364, y: 422, w: 244, h: 144,
+            owner: 'odm',
+            title: 'PCB, Screen & Chassis',
+            sub: 'Board · OLED · Battery · Sensors',
+            desc: 'The physical phone motherboard, display panel, battery, camera modules, antennas, and enclosure designed by the ODM/OEM hardware team.',
+            paths: ['Physical hardware (no AOSP code)']
+          }
+        ]
+      }
+    };
+
+    let mode = 'chd';
+    let activeId = 'oem-ui';
+
+    function renderLegend() {
+      const keys = CONFIGS[mode].legendKeys;
+      document.getElementById('legend').innerHTML =
+        `<span class="font-semibold text-[var(--muted-foreground)]">Owner (1 per box):</span>` +
+        keys.map(k => {
+          const o = OWNERS[k];
+          return `<span class="${o.cls} inline-flex items-center gap-1.5 font-medium">
+            <span class="w-3 h-3 rounded-sm legend-dot inline-block"></span>${o.name}
+          </span>`;
+        }).join('');
+    }
+
+    function pillWidth(text) {
+      return Math.max(52, text.length * 7.2 + 16);
+    }
+
+    function renderSvg() {
+      const cfg = CONFIGS[mode];
+      const svg = document.getElementById('arch-svg');
+      const parts = [];
+
+      // Left-margin virtualization / ownership brackets
+      for (const br of cfg.brackets) {
+        const midY = (br.y1 + br.y2) / 2;
+        parts.push(`<path class="svg-bracket" d="M 96 ${br.y1 + 4} L 88 ${br.y1 + 4} L 88 ${br.y2 - 4} L 96 ${br.y2 - 4}" />`);
+        const lineHeight = 14;
+        const startY = midY - ((br.lines.length - 1) * lineHeight) / 2 + 4;
+        br.lines.forEach((line, i) => {
+          parts.push(`<text class="svg-bracket-label" x="80" y="${startY + i * lineHeight}" text-anchor="end">${line}</text>`);
+        });
+      }
+
+      // Treble / CHD Merge Seam
+      parts.push(`<line class="svg-seam-line" x1="108" y1="${cfg.seam.y}" x2="608" y2="${cfg.seam.y}" />`);
+      const seamW = Math.min(480, cfg.seam.label.length * 6.9 + 24);
+      const seamX = 358 - seamW / 2;
+      parts.push(`<rect class="svg-seam-bg" x="${seamX}" y="${cfg.seam.y - 12}" width="${seamW}" height="24" rx="12" />`);
+      parts.push(`<text class="svg-seam-text" x="358" y="${cfg.seam.y + 4}" text-anchor="middle">${cfg.seam.label}</text>`);
+
+      // VirtIO / Hardware Bus divider
+      parts.push(`<line class="svg-bus-line" x1="108" y1="${cfg.bus.y}" x2="608" y2="${cfg.bus.y}" />`);
+      const busW = Math.min(470, cfg.bus.label.length * 6.7 + 24);
+      const busX = 358 - busW / 2;
+      parts.push(`<rect class="svg-bus-bg" x="${busX}" y="${cfg.bus.y - 11}" width="${busW}" height="22" rx="11" />`);
+      parts.push(`<text class="svg-bus-text" x="358" y="${cfg.bus.y + 4}" text-anchor="middle">${cfg.bus.label}</text>`);
+
+      // Architecture Blocks (strictly 1 owner per block, stacked layout so text never overlaps)
+      for (const n of cfg.nodes) {
+        const o = OWNERS[n.owner];
+        const isActive = n.id === activeId;
+        const pw = pillWidth(o.name);
+
+        // Clean 3-row vertical stack inside each block
+        const baseOffset = n.h > 100 ? Math.floor((n.h - 68) / 2) : 0;
+        const py = n.y + 7 + baseOffset;
+        const titleY = n.y + 40 + baseOffset;
+        const subY = n.y + 56 + baseOffset;
+
+        parts.push(`
+          <g class="svg-node ${o.cls} ${isActive ? 'is-active' : ''}" data-node-id="${n.id}">
+            <rect class="node-bg" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" />
+            <rect class="node-stripe" x="${n.x}" y="${n.y}" width="6" height="${n.h}" rx="3" />
+            <rect class="node-owner-bg" x="${n.x + 14}" y="${py}" width="${pw}" height="19" rx="9.5" />
+            <text class="node-owner-text" x="${n.x + 14 + pw / 2}" y="${py + 13.5}" text-anchor="middle">${o.name}</text>
+            <text class="node-title" x="${n.x + 16}" y="${titleY}">${n.title}</text>
+            <text class="node-sub" x="${n.x + 16}" y="${subY}">${n.sub}</text>
+          </g>
+        `);
+      }
+
+      svg.innerHTML = parts.join('');
+
+      svg.querySelectorAll('[data-node-id]').forEach(el => {
+        el.addEventListener('mouseenter', () => setActive(el.dataset.nodeId, false));
+        el.addEventListener('click', () => setActive(el.dataset.nodeId, true));
+      });
+    }
+
+    function renderNotes() {
+      const cfg = CONFIGS[mode];
+      const list = document.getElementById('notes-list');
+
+      list.innerHTML = cfg.nodes.map(n => {
+        const o = OWNERS[n.owner];
+        const isActive = n.id === activeId;
+        return `
+          <div data-note-id="${n.id}" class="note-row ${o.cls} px-3 py-3 cursor-pointer space-y-1.5 ${isActive ? 'is-active' : ''}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm font-bold text-[var(--foreground)]">${n.title}</span>
+              <span class="owner-tag px-2 py-0.5 rounded-full text-xs font-semibold">${o.name}</span>
+            </div>
+            <p class="text-xs text-[var(--foreground)] leading-relaxed">${n.desc}</p>
+            <div class="text-xs font-mono text-[var(--muted-foreground)] break-words">
+              ${n.paths.join(' &nbsp;·&nbsp; ')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-note-id]').forEach(el => {
+        el.addEventListener('mouseenter', () => setActive(el.dataset.noteId, false));
+        el.addEventListener('click', () => setActive(el.dataset.noteId, false));
+      });
+    }
+
+    function setActive(id, scrollNote) {
+      if (activeId === id && !scrollNote) return;
+      activeId = id;
+
+      document.querySelectorAll('#arch-svg [data-node-id]').forEach(el => {
+        el.classList.toggle('is-active', el.dataset.nodeId === activeId);
+      });
+      document.querySelectorAll('#notes-list [data-note-id]').forEach(el => {
+        const match = el.dataset.noteId === activeId;
+        el.classList.toggle('is-active', match);
+        if (match && scrollNote) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
+
+    function updateModeButtons() {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        btn.classList.toggle('mode-active', active);
+        btn.classList.toggle('text-[var(--muted-foreground)]', !active);
+      });
+    }
+
+    function renderAll() {
+      const cfg = CONFIGS[mode];
+      if (!cfg.nodes.some(n => n.id === activeId)) {
+        activeId = cfg.nodes[0].id;
+      }
+      updateModeButtons();
+      renderLegend();
+      renderSvg();
+      renderNotes();
+    }
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.mode;
+        renderAll();
+      });
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

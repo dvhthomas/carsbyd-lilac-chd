@@ -1,0 +1,11 @@
+out/
+venv/
+cam_frames/
+proof/
+*.apk
+*.keystore
+*.pid
+*.log
+__pycache__/
+*.pyc
+.DS_Store

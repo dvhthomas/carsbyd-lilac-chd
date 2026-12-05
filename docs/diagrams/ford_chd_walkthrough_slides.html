@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step-by-Step Guide: Building an AAOS Cuttlefish Hybrid Device (CHD)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .c-oem   { --col: var(--chart-3); }
+    .c-aosp  { --col: var(--chart-1); }
+    .c-cf    { --col: var(--chart-2); }
+    .c-soc   { --col: var(--chart-4); }
+    .c-infra { --col: var(--chart-5); }
+    .c-warn  { --col: var(--warning); }
+
+    .svg-box {
+      fill: color-mix(in srgb, var(--col) 12%, var(--card));
+      stroke: color-mix(in srgb, var(--col) 65%, var(--border));
+      stroke-width: 1.5;
+    }
+    .svg-stripe { fill: var(--col); }
+    .svg-lbl {
+      fill: var(--foreground);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .svg-sub {
+      fill: var(--muted-foreground);
+      font-size: 12px;
+    }
+    .svg-mono {
+      fill: var(--foreground);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .svg-own {
+      fill: var(--col);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .svg-seam {
+      stroke: var(--primary);
+      stroke-width: 2;
+      stroke-dasharray: 6 4;
+    }
+    .svg-arrow {
+      stroke: var(--muted-foreground);
+      stroke-width: 2;
+      fill: none;
+    }
+    .svg-arrow-primary {
+      stroke: var(--primary);
+      stroke-width: 2;
+      fill: none;
+    }
+
+    .step-dot {
+      border: 1px solid var(--border);
+      background-color: var(--card);
+      color: var(--muted-foreground);
+      transition: all 130ms ease;
+    }
+    .step-dot:hover {
+      border-color: var(--primary);
+      color: var(--foreground);
+    }
+    .step-dot.is-active {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .code-block {
+      background-color: var(--background);
+      border: 1px solid var(--border);
+      color: var(--code-foreground);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
+
+    <!-- Top Navigation Bar -->
+    <nav class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="slide-counter" class="text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">
+          1 / 8
+        </span>
+        <span class="text-xs sm:text-sm font-semibold text-[var(--foreground)] truncate">
+          AAOS Cuttlefish Hybrid Device (CHD) — Practical Walkthrough (SA8255P &rarr; Ford Fleet)
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-prev" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+          &larr; Previous
+        </button>
+        <button id="btn-next" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+          Next &rarr;
+        </button>
+      </div>
+    </nav>
+
+    <!-- Clickable Step Strip -->
+    <div id="step-strip" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+
+    <!-- Active Slide Canvas -->
+    <main id="slide-card" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 sm:p-7 space-y-6">
+      <!-- Rendered dynamically -->
+    </main>
+
+    <!-- Bottom Keyboard Hint -->
+    <footer class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)]">
+      <span>Tip: Use <strong>&larr;</strong> and <strong>&rarr;</strong> arrow keys on your keyboard to step through slides.</span>
+      <span id="owner-callout" class="font-medium text-[var(--foreground)]"></span>
+    </footer>
+
+  </div>
+
+  <script>
+    const SLIDES = [
+      {
+        short: '1. The Goal',
+        badge: 'OVERVIEW',
+        owner: 'Applies to: OEM + Tier-1 + QA Teams',
+        title: 'Keep Your Real Car OS, Swap Only the Bottom Half',
+        subtitle: 'You do NOT emulate the Qualcomm SA8255P chip or QNX. You take your real Ford framework above Project Treble and drop it onto Cuttlefish.',
+        svg: `
+          <svg viewBox="0 0 520 310" class="w-full h-auto" role="img" aria-label="Real Car vs CHD stack comparison">
+            <!-- Left column: Real Ford Car -->
+            <text x="125" y="20" text-anchor="middle" class="svg-lbl">Real Ford Car (SA8255P)</text>
+
+            <g class="c-oem">
+              <rect class="svg-box" x="20" y="32" width="210" height="44" rx="7" />
+              <rect class="svg-stripe" x="20" y="32" width="5" height="44" rx="2" />
+              <text x="34" y="51" class="svg-lbl">Ford UI &amp; Apps</text>
+              <text x="34" y="67" class="svg-sub">product.img, system_ext</text>
+            </g>
+            <g class="c-aosp">
+              <rect class="svg-box" x="20" y="82" width="210" height="44" rx="7" />
+              <rect class="svg-stripe" x="20" y="82" width="5" height="44" rx="2" />
+              <text x="34" y="101" class="svg-lbl">AOSP + CarService</text>
+              <text x="34" y="117" class="svg-sub">system.img, init_boot</text>
+            </g>
+
+            <!-- Treble Seam across both -->
+            <line class="svg-seam" x1="12" y1="144" x2="508" y2="144" />
+            <rect x="150" y="132" width="220" height="24" rx="12" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+            <text x="260" y="148" text-anchor="middle" class="svg-mono">✂ Project Treble (CHD Cut)</text>
+
+            <g class="c-soc">
+              <rect class="svg-box" x="20" y="162" width="210" height="58" rx="7" />
+              <rect class="svg-stripe" x="20" y="162" width="5" height="58" rx="2" />
+              <text x="34" y="182" class="svg-lbl">Qualcomm BSP &amp; VHAL</text>
+              <text x="34" y="198" class="svg-sub">Adreno, Hexagon, CAN HALs</text>
+              <text x="34" y="212" class="svg-sub">vendor.img, vendor_dlkm</text>
+            </g>
+            <g class="c-soc">
+              <rect class="svg-box" x="20" y="228" width="210" height="62" rx="7" />
+              <rect class="svg-stripe" x="20" y="228" width="5" height="62" rx="2" />
+              <text x="34" y="249" class="svg-lbl">QNX Hypervisor</text>
+              <text x="34" y="265" class="svg-sub">+ SA8255P Silicon &amp; ECUs</text>
+              <text x="34" y="280" class="svg-own">Real Car Hardware</text>
+            </g>
+
+            <!-- Center '=' between top halves -->
+            <text x="260" y="84" text-anchor="middle" font-size="22" font-weight="800" fill="var(--primary)">=</text>
+            <text x="260" y="102" text-anchor="middle" class="svg-sub">IDENTICAL</text>
+
+            <!-- Center '⇄' between bottom halves -->
+            <text x="260" y="225" text-anchor="middle" font-size="20" font-weight="800" fill="var(--chart-2)">⇄</text>
+            <text x="260" y="243" text-anchor="middle" class="svg-sub">SWAPPED</text>
+
+            <!-- Right column: Ford CHD -->
+            <text x="395" y="20" text-anchor="middle" class="svg-lbl">Ford CHD (Cloud / Linux)</text>
+
+            <g class="c-oem">
+              <rect class="svg-box" x="290" y="32" width="210" height="44" rx="7" />
+              <rect class="svg-stripe" x="290" y="32" width="5" height="44" rx="2" />
+              <text x="304" y="51" class="svg-lbl">Ford UI &amp; Apps</text>
+              <text x="304" y="67" class="svg-sub">Exact same binaries</text>
+            </g>
+            <g class="c-aosp">
+              <rect class="svg-box" x="290" y="82" width="210" height="44" rx="7" />
+              <rect class="svg-stripe" x="290" y="82" width="5" height="44" rx="2" />
+              <text x="304" y="101" class="svg-lbl">AOSP + CarService</text>
+              <text x="304" y="117" class="svg-sub">Exact same binaries</text>
+            </g>
+
+            <g class="c-cf">
+              <rect class="svg-box" x="290" y="162" width="210" height="58" rx="7" />
+              <rect class="svg-stripe" x="290" y="162" width="5" height="58" rx="2" />
+              <text x="304" y="182" class="svg-lbl">Cuttlefish vsoc &amp; VHAL</text>
+              <text x="304" y="198" class="svg-sub">VirtIO, gfxstream, gRPC VHAL</text>
+              <text x="304" y="212" class="svg-sub">vendor.img, vendor_dlkm</text>
+            </g>
+            <g class="c-infra">
+              <rect class="svg-box" x="290" y="228" width="210" height="62" rx="7" />
+              <rect class="svg-stripe" x="290" y="228" width="5" height="62" rx="2" />
+              <text x="304" y="249" class="svg-lbl">crosvm + Fake Vehicle</text>
+              <text x="304" y="265" class="svg-sub">Linux KVM Server / Cloud</text>
+              <text x="304" y="280" class="svg-own">Virtual Host Hardware</text>
+            </g>
+          </svg>
+        `,
+        codeTitle: 'The Core CHD Mental Formula',
+        code: `Physical Ford Framework ZIP  (product + system_ext + system + init_boot)
+  + Cuttlefish Vendor ZIP    (vendor + odm + GKI + VirtIO + U-Boot)
+  + Per-Vehicle Profile      (screen layout + VHAL JSON + test video)
+  = Bootable Ford CHD running on any Linux/KVM server`,
+        points: [
+          '<strong>Apps stay at the top, hardware at the bottom:</strong> Everything above the Treble line is literally the real vehicle’s software.',
+          '<strong>Why this scales across vehicles:</strong> You build <em>one</em> shared Cuttlefish bottom half and reuse it for F-150, Explorer, and EV programs.'
+        ]
+      },
+      {
+        short: '2. Build Car OS',
+        badge: 'STEP 1 OF 7',
+        owner: 'Owner: OEM Platform Build Team',
+        title: 'Step 1: Build Your Real Physical Vehicle Target (Unchanged)',
+        subtitle: 'Start with the exact AOSP target you already build for the SA8255P vehicle. Run "m dist" to export its target-files ZIP.',
+        svg: `
+          <svg viewBox="0 0 520 265" class="w-full h-auto" role="img" aria-label="Building the physical device framework ZIP">
+            <g class="c-oem">
+              <rect class="svg-box" x="24" y="24" width="185" height="66" rx="8" />
+              <rect class="svg-stripe" x="24" y="24" width="6" height="66" rx="3" />
+              <text x="40" y="47" class="svg-own">OEM Codebase</text>
+              <text x="40" y="65" class="svg-lbl">device/ford/f150/</text>
+              <text x="40" y="81" class="svg-sub">Ford UI, apps, overlays</text>
+            </g>
+            <g class="c-aosp">
+              <rect class="svg-box" x="24" y="106" width="185" height="66" rx="8" />
+              <rect class="svg-stripe" x="24" y="106" width="6" height="66" rx="3" />
+              <text x="40" y="129" class="svg-own">AOSP Core</text>
+              <text x="40" y="147" class="svg-lbl">frameworks/ + CarService</text>
+              <text x="40" y="163" class="svg-sub">system, init_boot, APEX</text>
+            </g>
+
+            <!-- Arrow -->
+            <path class="svg-arrow-primary" d="M 220 98 L 282 98" />
+            <polygon points="282,92 294,98 282,104" fill="var(--primary)" />
+            <text x="256" y="88" text-anchor="middle" class="svg-mono">m dist</text>
+
+            <!-- Output ZIP -->
+            <g class="c-oem">
+              <rect class="svg-box" x="302" y="34" width="196" height="130" rx="10" />
+              <rect class="svg-stripe" x="302" y="34" width="6" height="130" rx="3" />
+              <text x="318" y="58" class="svg-own">Framework Input ZIP</text>
+              <text x="318" y="78" class="svg-mono">ford_f150-target_files.zip</text>
+              <text x="318" y="102" class="svg-sub">✓ product.img (Ford UX)</text>
+              <text x="318" y="119" class="svg-sub">✓ system_ext.img</text>
+              <text x="318" y="136" class="svg-sub">✓ system.img + init_boot</text>
+              <text x="318" y="153" class="svg-sub">(SA8255 vendor ignored later)</text>
+            </g>
+
+            <rect x="24" y="196" width="474" height="48" rx="8" fill="var(--background)" stroke="var(--border)" />
+            <text x="40" y="217" class="svg-lbl">Architecture Match Tip:</text>
+            <text x="40" y="234" class="svg-sub">SA8255P is ARM64 — build ARM64 target files and run CHD on ARM64 Linux/cloud servers for native speed.</text>
+          </svg>
+        `,
+        codeTitle: 'Build the Physical Vehicle Target Files',
+        code: `source build/envsetup.sh
+lunch ford_f150-trunk_staging-userdebug
+m dist
+
+# Output used as the top half of CHD:
+# out/dist/ford_f150-target_files-*.zip`,
+        points: [
+          '<strong>No separate "emulator branch":</strong> You test the exact compiled <code>system</code>, <code>product</code>, and <code>system_ext</code> images destined for the real truck.',
+          '<strong>ARM64 native:</strong> Because the SA8255P is ARM64, running your ARM64 CHD on ARM64 cloud VMs (e.g. GCE Tau T2A / AWS Graviton) avoids slow CPU translation.'
+        ]
+      },
+      {
+        short: '3. CF Vendor Base',
+        badge: 'STEP 2 OF 7',
+        owner: 'Owner: OEM Platform / Virtualization Team',
+        title: 'Step 2: Create ONE Shared Cuttlefish Vendor Target',
+        subtitle: 'Define a lightweight vendor-only Cuttlefish target that skips building generic AOSP system images — just the virtual SoC (vsoc), VirtIO kernel, and U-Boot.',
+        svg: `
+          <svg viewBox="0 0 520 265" class="w-full h-auto" role="img" aria-label="Creating a Cuttlefish vendor-only target">
+            <g class="c-cf">
+              <rect class="svg-box" x="24" y="24" width="214" height="148" rx="10" />
+              <rect class="svg-stripe" x="24" y="24" width="6" height="148" rx="3" />
+              <text x="40" y="48" class="svg-own">1 Shared Vendor Makefile</text>
+              <text x="40" y="68" class="svg-mono">cf_ford_auto_vendor.mk</text>
+              <text x="40" y="92" class="svg-sub">• Inherits Cuttlefish auto vsoc</text>
+              <text x="40" y="109" class="svg-sub">• Turns OFF system/product</text>
+              <text x="40" y="126" class="svg-sub">• Includes gRPC VHAL + EVS</text>
+              <text x="40" y="143" class="svg-sub">• Adds Ford/QTI AIDL stubs</text>
+              <text x="40" y="160" class="svg-sub">  (from Step 3)</text>
+            </g>
+
+            <path class="svg-arrow-primary" d="M 248 98 L 298 98" />
+            <polygon points="298,92 310,98 298,104" fill="var(--primary)" />
+            <text x="278" y="88" text-anchor="middle" class="svg-mono">m dist</text>
+
+            <g class="c-cf">
+              <rect class="svg-box" x="318" y="24" width="180" height="148" rx="10" />
+              <rect class="svg-stripe" x="318" y="24" width="6" height="148" rx="3" />
+              <text x="334" y="48" class="svg-own">Vendor Input ZIP</text>
+              <text x="334" y="68" class="svg-mono">cf_vendor-target.zip</text>
+              <text x="334" y="92" class="svg-sub">✓ vendor.img (virtual HALs)</text>
+              <text x="334" y="109" class="svg-sub">✓ odm.img</text>
+              <text x="334" y="126" class="svg-sub">✓ boot.img + system_dlkm</text>
+              <text x="334" y="143" class="svg-sub">✓ vendor_boot + _dlkm</text>
+              <text x="334" y="160" class="svg-sub">✓ U-Boot / GBL</text>
+            </g>
+
+            <rect x="24" y="194" width="474" height="50" rx="8" fill="var(--background)" stroke="var(--border)" />
+            <text x="40" y="215" class="svg-lbl">Reuse Across Your Fleet:</text>
+            <text x="40" y="233" class="svg-sub">This single vendor ZIP powers F-150, Explorer, and EV CHDs — no need to build 3 separate virtual chips.</text>
+          </svg>
+        `,
+        codeTitle: 'device/ford/chd/cf_ford_auto_vendor.mk',
+        code: `$(call inherit-product, device/google/cuttlefish/vsoc_arm64/auto/aosp_cf.mk)
+PRODUCT_NAME := cf_ford_auto_vendor
+
+# Skip system/product — those come from the physical Ford ZIP
+PRODUCT_BUILD_SYSTEM_IMAGE := false
+PRODUCT_BUILD_PRODUCT_IMAGE := false
+PRODUCT_BUILD_SYSTEM_EXT_IMAGE := false
+PRODUCT_BUILD_SUPER_PARTITION := false
+TARGET_SKIP_OTA_PACKAGE := true
+
+# Add our thin stubs for custom Ford / QTI HALs (Step 3)
+PRODUCT_PACKAGES += android.hardware.ford.tcu-service.stub`,
+        points: [
+          '<strong>Fast builds:</strong> Turning off system/product builds means the Cuttlefish vendor target compiles quickly and rarely changes.',
+          '<strong>Standard plumbing included:</strong> Inheriting <code>vsoc_arm64/auto/aosp_cf.mk</code> automatically gives you VirtIO drivers, <code>gfxstream</code>, EVS, and the AAOS gRPC VHAL.'
+        ]
+      },
+      {
+        short: '4. Stub & Clean',
+        badge: 'STEP 3 OF 7',
+        owner: 'Owner: OEM Platform & Middleware Teams (Main Upfront Work)',
+        title: 'Step 3: Fix Treble Leaks & Stub Qualcomm / Custom HALs',
+        subtitle: 'This is where 80% of the initial engineering work happens: removing hidden SA8255P assumptions so Ford’s framework boots without Qualcomm’s BSP.',
+        svg: `
+          <svg viewBox="0 0 520 275" class="w-full h-auto" role="img" aria-label="Handling Treble leaks and Qualcomm proprietary hooks">
+            <text x="24" y="22" class="svg-lbl">3 Common Blockers on SA8255P &rarr; How You Fix Each</text>
+
+            <!-- Row 1: QNN Hexagon -->
+            <g class="c-soc">
+              <rect class="svg-box" x="24" y="36" width="210" height="64" rx="8" />
+              <rect class="svg-stripe" x="24" y="36" width="5" height="64" rx="2" />
+              <text x="38" y="57" class="svg-lbl">1. Hexagon NPU (QNN)</text>
+              <text x="38" y="74" class="svg-sub">App loads libQnnHtp.so</text>
+              <text x="38" y="90" class="svg-sub">Crashes: no NPU in VM</text>
+            </g>
+            <path class="svg-arrow-primary" d="M 242 68 L 278 68" />
+            <polygon points="278,62 290,68 278,74" fill="var(--primary)" />
+            <g class="c-cf">
+              <rect class="svg-box" x="296" y="36" width="202" height="64" rx="8" />
+              <rect class="svg-stripe" x="296" y="36" width="5" height="64" rx="2" />
+              <text x="310" y="57" class="svg-lbl">CPU / LiteRT Fallback</text>
+              <text x="310" y="74" class="svg-sub">Check if QNN is present;</text>
+              <text x="310" y="90" class="svg-sub">fall back to CPU delegate</text>
+            </g>
+
+            <!-- Row 2: vendor.qti.* / Custom TCU -->
+            <g class="c-soc">
+              <rect class="svg-box" x="24" y="114" width="210" height="64" rx="8" />
+              <rect class="svg-stripe" x="24" y="114" width="5" height="64" rx="2" />
+              <text x="38" y="135" class="svg-lbl">2. Custom TCU / QTI HAL</text>
+              <text x="38" y="152" class="svg-sub">Framework binds to custom</text>
+              <text x="38" y="168" class="svg-sub">IFordTcu / vendor.qti.*</text>
+            </g>
+            <path class="svg-arrow-primary" d="M 242 146 L 278 146" />
+            <polygon points="278,140 290,146 278,152" fill="var(--primary)" />
+            <g class="c-cf">
+              <rect class="svg-box" x="296" y="114" width="202" height="64" rx="8" />
+              <rect class="svg-stripe" x="296" y="114" width="5" height="64" rx="2" />
+              <text x="310" y="135" class="svg-lbl">Thin AIDL Stub in CHD</text>
+              <text x="310" y="152" class="svg-sub">Add mock AIDL service +</text>
+              <text x="310" y="168" class="svg-sub">VINTF manifest in vendor</text>
+            </g>
+
+            <!-- Row 3: Illegal /sys or ro.vendor -->
+            <g class="c-oem">
+              <rect class="svg-box" x="24" y="192" width="210" height="64" rx="8" />
+              <rect class="svg-stripe" x="24" y="192" width="5" height="64" rx="2" />
+              <text x="38" y="213" class="svg-lbl">3. Treble / SELinux Leak</text>
+              <text x="38" y="230" class="svg-sub">App reads /sys/class/qti</text>
+              <text x="38" y="246" class="svg-sub">or hardcodes ro.vendor.*</text>
+            </g>
+            <path class="svg-arrow-primary" d="M 242 224 L 278 224" />
+            <polygon points="278,218 290,224 278,230" fill="var(--primary)" />
+            <g class="c-aosp">
+              <rect class="svg-box" x="296" y="192" width="202" height="64" rx="8" />
+              <rect class="svg-stripe" x="296" y="192" width="5" height="64" rx="2" />
+              <text x="310" y="213" class="svg-lbl">Move Behind VHAL/AIDL</text>
+              <text x="310" y="230" class="svg-sub">Fixes real Treble debt &amp;</text>
+              <text x="310" y="246" class="svg-sub">eases future OS upgrades</text>
+            </g>
+          </svg>
+        `,
+        codeTitle: 'Example: Minimal AIDL Stub + Graceful NPU Fallback',
+        code: `// 1. Thin C++ stub in cf_ford_auto_vendor (vendor.img)
+ndk::ScopedAStatus StubFordTcu::getModemStatus(ModemState* out) {
+  out->connected = true;
+  out->signalBars = 4;
+  return ndk::ScopedAStatus::ok();
+}
+
+// 2. App-side fallback when SA8255P Hexagon NPU isn't present
+val delegate = if (QnnDelegate.isSupported()) QnnDelegate() else CpuDelegate()`,
+        points: [
+          '<strong>Real payoff beyond CHD:</strong> Every Treble leak you fix here also saves weeks when upgrading real cars from Android 15 &rarr; 16.',
+          '<strong>Keep stubs tiny:</strong> You only need real state logic on the signals your HMI tests actually care about; everything else can return valid defaults.'
+        ]
+      },
+      {
+        short: '5. Merge CHD',
+        badge: 'STEP 4 OF 7',
+        owner: 'Owner: Automated CI Build Script',
+        title: 'Step 4: Merge Both ZIPs into a Bootable CHD Image',
+        subtitle: 'Google’s build_cf_hybrid_device.py stitches the two ZIPs at the Project Treble boundary, checks VINTF, packs super.img, and re-signs AVB vbmeta.',
+        svg: `
+          <svg viewBox="0 0 520 265" class="w-full h-auto" role="img" aria-label="Merging framework and vendor ZIPs into CHD images">
+            <g class="c-oem">
+              <rect class="svg-box" x="20" y="24" width="166" height="62" rx="8" />
+              <rect class="svg-stripe" x="20" y="24" width="5" height="62" rx="2" />
+              <text x="34" y="46" class="svg-own">Top Half (OEM)</text>
+              <text x="34" y="64" class="svg-mono">ford_f150-target.zip</text>
+              <text x="34" y="79" class="svg-sub">product, system_ext, system</text>
+            </g>
+
+            <g class="c-cf">
+              <rect class="svg-box" x="20" y="114" width="166" height="62" rx="8" />
+              <rect class="svg-stripe" x="20" y="114" width="5" height="62" rx="2" />
+              <text x="34" y="136" class="svg-own">Bottom Half (CF)</text>
+              <text x="34" y="154" class="svg-mono">cf_vendor-target.zip</text>
+              <text x="34" y="169" class="svg-sub">vendor, odm, GKI, VirtIO</text>
+            </g>
+
+            <!-- Merge lines -->
+            <path class="svg-arrow-primary" d="M 186 55 L 222 96" />
+            <path class="svg-arrow-primary" d="M 186 145 L 222 104" />
+
+            <!-- Merge Tool -->
+            <g class="c-aosp">
+              <rect class="svg-box" x="224" y="54" width="128" height="92" rx="10" />
+              <text x="288" y="80" text-anchor="middle" class="svg-lbl">CHD Builder</text>
+              <text x="288" y="99" text-anchor="middle" class="svg-sub">merge_target_files</text>
+              <text x="288" y="116" text-anchor="middle" class="svg-sub">VINTF check</text>
+              <text x="288" y="133" text-anchor="middle" class="svg-sub">Re-sign vbmeta</text>
+            </g>
+
+            <path class="svg-arrow-primary" d="M 352 100 L 380 100" />
+            <polygon points="380,94 392,100 380,106" fill="var(--primary)" />
+
+            <!-- Final CHD Images -->
+            <g class="c-infra">
+              <rect class="svg-box" x="396" y="32" width="108" height="136" rx="10" />
+              <text x="450" y="56" text-anchor="middle" class="svg-lbl">CHD Images</text>
+              <text x="450" y="78" text-anchor="middle" class="svg-mono">super.img</text>
+              <text x="450" y="96" text-anchor="middle" class="svg-mono">boot.img</text>
+              <text x="450" y="114" text-anchor="middle" class="svg-mono">init_boot.img</text>
+              <text x="450" y="132" text-anchor="middle" class="svg-mono">vendor_boot</text>
+              <text x="450" y="150" text-anchor="middle" class="svg-mono">vbmeta*.img</text>
+            </g>
+
+            <rect x="20" y="198" width="484" height="48" rx="8" fill="var(--background)" stroke="var(--border)" />
+            <text x="36" y="219" class="svg-lbl">Built-in Safety Check:</text>
+            <text x="36" y="236" class="svg-sub">If Ford’s framework requires a HAL version missing from Cuttlefish’s vendor, VINTF fails right here at build time.</text>
+          </svg>
+        `,
+        codeTitle: 'Run build_cf_hybrid_device.py (Android 15+)',
+        code: `python3 tools/treble/cuttlefish/build_cf_hybrid_device.py \\
+  --framework_target_files_zip out/dist/ford_f150-target_files.zip \\
+  --vendor_target_files_zip    out/dist/cf_ford_auto_vendor-target_files.zip \\
+  --otatools_zip               out/dist/otatools.zip \\
+  --output_dir                 out/chd_f150`,
+        points: [
+          '<strong>Zero manual image hacking:</strong> Under the hood it runs <code>merge_target_files.py</code> &rarr; <code>img_from_target_files</code> and regenerates AVB hashes automatically.',
+          '<strong>Instant VINTF verification:</strong> Missing HALs or mismatched SELinux rules fail fast during the merge instead of silently misbehaving later.'
+        ]
+      },
+      {
+        short: '6. Car Profiles',
+        badge: 'STEP 5 OF 7',
+        owner: 'Owner: OEM Vehicle Integration / VHAL Team',
+        title: 'Step 5: Configure Each Ford Vehicle with JSON & Display Flags',
+        subtitle: 'Differentiate an F-150, a panoramic Explorer/Nautilus, and an EV using per-vehicle display launch flags and VHAL JSON configs — not separate virtual chips.',
+        svg: `
+          <svg viewBox="0 0 520 265" class="w-full h-auto" role="img" aria-label="One Cuttlefish base launching three different Ford vehicle profiles">
+            <!-- Top: Shared Host -->
+            <g class="c-cf">
+              <rect class="svg-box" x="150" y="14" width="220" height="44" rx="8" />
+              <text x="260" y="34" text-anchor="middle" class="svg-lbl">Same Cuttlefish Host + vsoc</text>
+              <text x="260" y="50" text-anchor="middle" class="svg-sub">launch_cvd + vehicle_hal_server</text>
+            </g>
+
+            <!-- 3 branches -->
+            <path class="svg-arrow" d="M 200 58 L 90 96" />
+            <path class="svg-arrow" d="M 260 58 L 260 96" />
+            <path class="svg-arrow" d="M 320 58 L 430 96" />
+
+            <!-- Vehicle 1: F-150 -->
+            <g class="c-oem">
+              <rect class="svg-box" x="14" y="100" width="154" height="148" rx="9" />
+              <rect class="svg-stripe" x="14" y="100" width="5" height="148" rx="2" />
+              <text x="28" y="122" class="svg-lbl">F-150 (ICE Truck)</text>
+              <text x="28" y="142" class="svg-mono">f150_vhal.json</text>
+              <text x="28" y="162" class="svg-sub">• 12" Cluster + 12" Center</text>
+              <text x="28" y="179" class="svg-sub">• Fuel level &amp; Tow mode</text>
+              <text x="28" y="196" class="svg-sub">• Pro Power Onboard ID</text>
+              <text x="28" y="213" class="svg-sub">• Hitch camera MP4 clip</text>
+            </g>
+
+            <!-- Vehicle 2: Panoramic SUV -->
+            <g class="c-aosp">
+              <rect class="svg-box" x="183" y="100" width="154" height="148" rx="9" />
+              <rect class="svg-stripe" x="183" y="100" width="5" height="148" rx="2" />
+              <text x="197" y="122" class="svg-lbl">Panoramic SUV</text>
+              <text x="197" y="142" class="svg-mono">suv_vhal.json</text>
+              <text x="197" y="162" class="svg-sub">• Wide 48" Pillar Cluster</text>
+              <text x="197" y="179" class="svg-sub">• 13.2" Center + Rear</text>
+              <text x="197" y="196" class="svg-sub">• 3-Zone HVAC + Seats</text>
+              <text x="197" y="213" class="svg-sub">• 360° stitched MP4 clip</text>
+            </g>
+
+            <!-- Vehicle 3: EV -->
+            <g class="c-cf">
+              <rect class="svg-box" x="352" y="100" width="154" height="148" rx="9" />
+              <rect class="svg-stripe" x="352" y="100" width="5" height="148" rx="2" />
+              <text x="366" y="122" class="svg-lbl">Ford EV</text>
+              <text x="366" y="142" class="svg-mono">ev_vhal.json</text>
+              <text x="366" y="162" class="svg-sub">• Portrait 15.5" Center</text>
+              <text x="366" y="179" class="svg-sub">• HV Battery SoC + kW</text>
+              <text x="366" y="196" class="svg-sub">• Charge port + precond</text>
+              <text x="366" y="213" class="svg-sub">• Front parking MP4 clip</text>
+            </g>
+          </svg>
+        `,
+        codeTitle: 'Multi-Display Launch + Custom Ford VHAL Property (JSON)',
+        code: `# 1. Launch panoramic cluster + center screen side-by-side
+launch_cvd \\
+  --display=width=3840,height=720,dpi=160 \\
+  --display=width=1920,height=1080,dpi=160
+
+// 2. Add standard + custom Ford vendor IDs in f150_vhal.json (no C++!)
+{ "property": "GEAR_SELECTION", "defaultValue": { "int32Values": [4] } },
+{ "property": 557842689,        "comment": "0x21400101 FORD_PRO_POWER_WATTS",
+  "defaultValue": { "int32Values": [2400] } }`,
+        points: [
+          '<strong>Zero C++ for custom VHAL properties:</strong> Custom Ford vendor property IDs (<code>0x20000000+</code>) go straight into the JSON config.',
+          '<strong>Keep one source of truth:</strong> Auto-generate both the real car’s VHAL config and each CHD <code>*_vhal.json</code> from the same DBC/ARXML signal spec.'
+        ]
+      },
+      {
+        short: '7. Fake Car + Cam',
+        badge: 'STEP 6 OF 7',
+        owner: 'Owner: OEM QA & Test Automation Team',
+        title: 'Step 6: Drive the "Fake Vehicle" & Front Camera from the Host',
+        subtitle: 'Start simple (Tier 1): each test injects just the 3–5 signals it needs into vehicle_hal_server and streams a recorded parking MP4 into the camera HAL.',
+        svg: `
+          <svg viewBox="0 0 520 278" class="w-full h-auto" role="img" aria-label="Host fake vehicle and camera streaming into guest CHD">
+            <!-- Top: Guest VM (Apps at top!) -->
+            <g class="c-oem">
+              <rect class="svg-box" x="86" y="14" width="348" height="44" rx="8" />
+              <rect class="svg-stripe" x="86" y="14" width="6" height="44" rx="3" />
+              <text x="104" y="34" class="svg-lbl">Real Ford Parking &amp; Cluster App (product.img)</text>
+              <text x="104" y="50" class="svg-sub">Pops up front parking view when speed &lt; 10 km/h</text>
+            </g>
+
+            <!-- Arrows up into app -->
+            <path class="svg-arrow-primary" d="M 140 94 L 140 62" />
+            <polygon points="134,66 140,58 146,66" fill="var(--primary)" />
+            <path class="svg-arrow-primary" d="M 380 94 L 380 62" />
+            <polygon points="374,66 380,58 386,66" fill="var(--primary)" />
+
+            <!-- Guest HALs -->
+            <g class="c-cf">
+              <rect class="svg-box" x="24" y="96" width="224" height="48" rx="8" />
+              <rect class="svg-stripe" x="24" y="96" width="5" height="48" rx="2" />
+              <text x="38" y="116" class="svg-lbl">GRPCVehicleHardware</text>
+              <text x="38" y="133" class="svg-sub">Guest VHAL proxy &rarr; CarService</text>
+            </g>
+            <g class="c-cf">
+              <rect class="svg-box" x="272" y="96" width="224" height="48" rx="8" />
+              <rect class="svg-stripe" x="272" y="96" width="5" height="48" rx="2" />
+              <text x="286" y="116" class="svg-lbl">EVS / Virtual Camera HAL</text>
+              <text x="286" y="133" class="svg-sub">Reads guest /dev/video0 (V4L2)</text>
+            </g>
+
+            <!-- VM Boundary -->
+            <line class="svg-seam" x1="16" y1="168" x2="504" y2="168" />
+            <rect x="168" y="156" width="184" height="24" rx="12" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5" />
+            <text x="260" y="172" text-anchor="middle" class="svg-mono">virtio-vsock (Guest ↔ Host)</text>
+
+            <!-- Arrows across boundary -->
+            <path class="svg-arrow-primary" d="M 140 198 L 140 148" />
+            <polygon points="134,152 140,144 146,152" fill="var(--primary)" />
+            <path class="svg-arrow-primary" d="M 380 198 L 380 148" />
+            <polygon points="374,152 380,144 386,152" fill="var(--primary)" />
+
+            <!-- Bottom: Linux Host Fake Vehicle + Fake Camera -->
+            <g class="c-infra">
+              <rect class="svg-box" x="24" y="200" width="224" height="64" rx="8" />
+              <rect class="svg-stripe" x="24" y="200" width="5" height="64" rx="2" />
+              <text x="38" y="220" class="svg-own">Linux Host ("Fake Vehicle")</text>
+              <text x="38" y="238" class="svg-lbl">vehicle_hal_server + pytest</text>
+              <text x="38" y="254" class="svg-sub">Sends gRPC / CAN replay events</text>
+            </g>
+            <g class="c-infra">
+              <rect class="svg-box" x="272" y="200" width="224" height="64" rx="8" />
+              <rect class="svg-stripe" x="272" y="200" width="5" height="64" rx="2" />
+              <text x="286" y="220" class="svg-own">Linux Host ("Fake Camera")</text>
+              <text x="286" y="238" class="svg-lbl">camera_streamer / V4L2</text>
+              <text x="286" y="254" class="svg-sub">Streams parking_lot.mp4 / webcam</text>
+            </g>
+          </svg>
+        `,
+        codeTitle: 'Scripted Test: Trigger Front Parking Camera (Tier 1)',
+        code: `# 1. Feed a recorded front-bumper video into host V4L2 loopback
+ffmpeg -stream_loop -1 -re -i front_parking.mp4 -f v4l2 /dev/video10
+
+# 2. Inject vehicle signals from your test script (or gRPC client)
+adb shell cmd car_service inject-vhal-event 0x11600207 5.0   # SPEED = 5 km/h
+adb shell cmd car_service inject-vhal-event 0x11400400 8     # GEAR  = DRIVE
+adb shell cmd car_service inject-vhal-event 0x21200105 1     # PARK_CAM = ON
+
+# 3. Assert Ford's real parking UI opened and received live frames!`,
+        points: [
+          '<strong>Start at Tier 1 (scripted events):</strong> Covers ~75% of HMI/app QA with zero physics simulation.',
+          '<strong>Grow later if needed:</strong> Upgrade to Tier 2 (replay recorded CAN logs from a test mule) or Tier 3 (bridge an existing CANoe/Simulink SIL sim into <code>vehicle_hal_server</code>).'
+        ]
+      },
+      {
+        short: '8. CI vs Real Car',
+        badge: 'STEP 7 OF 7',
+        owner: 'Owner: OEM DevOps + Hardware Bench Teams',
+        title: 'Step 7: Automate CHD in Cloud CI — Keep Hardware Tests on SA8255P',
+        subtitle: 'CHD runs on every PR in minutes across dozens of parallel cloud VMs; physical SA8255P benches focus strictly on silicon, QNX safety, and real sensors.',
+        svg: `
+          <svg viewBox="0 0 520 270" class="w-full h-auto" role="img" aria-label="Division of testing between Cloud CHD CI and Real SA8255P Hardware">
+            <!-- Left: CHD Cloud CI -->
+            <g class="c-cf">
+              <rect class="svg-box" x="16" y="18" width="236" height="236" rx="10" />
+              <rect class="svg-stripe" x="16" y="18" width="6" height="236" rx="3" />
+              <text x="32" y="42" class="svg-own">RUNS ON EVERY PR (MINUTES)</text>
+              <text x="32" y="62" class="svg-lbl">Cloud CHD Fleet (ARM64 KVM)</text>
+
+              <text x="32" y="92" class="svg-sub">✓ Ford UI, Cluster &amp; Multi-screen</text>
+              <text x="32" y="114" class="svg-sub">✓ OEM &amp; GAS Apps / Permissions</text>
+              <text x="32" y="136" class="svg-sub">✓ CarService &amp; VHAL UI Flows</text>
+              <text x="32" y="158" class="svg-sub">✓ F-150 / SUV / EV Config Matrix</text>
+              <text x="32" y="180" class="svg-sub">✓ Treble / VINTF / SELinux Checks</text>
+              <text x="32" y="202" class="svg-sub">✓ Framework CTS &amp; Upgrade Prep</text>
+              <text x="32" y="232" class="svg-mono">Cost: ~$0.15/run · 100s in parallel</text>
+            </g>
+
+            <!-- Right: Real SA8255P Bench -->
+            <g class="c-soc">
+              <rect class="svg-box" x="268" y="18" width="236" height="236" rx="10" />
+              <rect class="svg-stripe" x="268" y="18" width="6" height="236" rx="3" />
+              <text x="284" y="42" class="svg-own">NIGHTLY / MILESTONE (HARDWARE)</text>
+              <text x="284" y="62" class="svg-lbl">Real SA8255P Bench &amp; Mule</text>
+
+              <text x="284" y="92" class="svg-sub">✓ QNX Hypervisor &amp; ASIL-B Safety</text>
+              <text x="284" y="114" class="svg-sub">✓ 2-Sec Cold-Boot Backup Cam</text>
+              <text x="284" y="136" class="svg-sub">✓ Adreno 663 Shaders &amp; Thermals</text>
+              <text x="284" y="158" class="svg-sub">✓ Hexagon 48 TOPS NPU Latency</text>
+              <text x="284" y="180" class="svg-sub">✓ 4-Cam ISP 360° Stitching</text>
+              <text x="284" y="202" class="svg-sub">✓ AudioReach DSP &amp; CAN Timing</text>
+              <text x="284" y="232" class="svg-mono">Scarce EVT boards · Real silicon</text>
+            </g>
+          </svg>
+        `,
+        codeTitle: 'Minimal CI Pipeline (Runs on Every Framework PR)',
+        code: `steps:
+  - run: python3 tools/treble/cuttlefish/build_cf_hybrid_device.py ...
+  - run: launch_cvd --daemon --display=3840x720 --display=1920x1080
+  - run: pytest tests/f150_parking_cam.py tests/ev_charging_ui.py
+  - run: stop_cvd`,
+        points: [
+          '<strong>Result:</strong> Software teams stop blocking on scarce SA8255P prototype benches, and hardware teams get clean, pre-tested framework drops.',
+          '<strong>Golden rule:</strong> Generate real VHAL configs and CHD JSON configs from the same schema repo so your virtual tests never drift from the real car.'
+        ]
+      }
+    ];
+
+    let idx = 0;
+
+    function renderStrip() {
+      const strip = document.getElementById('step-strip');
+      strip.innerHTML = SLIDES.map((s, i) => `
+        <button
+          type="button"
+          data-idx="${i}"
+          class="step-dot px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${i === idx ? 'is-active' : ''}"
+        >
+          ${s.short}
+        </button>
+      `).join('');
+
+      strip.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          idx = Number(btn.dataset.idx);
+          renderAll();
+        });
+      });
+    }
+
+    function renderSlide() {
+      const s = SLIDES[idx];
+      document.getElementById('slide-counter').textContent = `${idx + 1} / ${SLIDES.length}`;
+      document.getElementById('owner-callout').textContent = s.owner;
+      document.getElementById('btn-prev').disabled = idx === 0;
+      document.getElementById('btn-next').disabled = idx === SLIDES.length - 1;
+
+      const card = document.getElementById('slide-card');
+      card.innerHTML = `
+        <!-- Slide Header -->
+        <div class="space-y-1.5 pb-4 border-b border-[var(--border)]">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">${s.badge}</span>
+            <span class="text-xs font-medium text-[var(--muted-foreground)]">${s.owner}</span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--foreground)]">${s.title}</h1>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">${s.subtitle}</p>
+        </div>
+
+        <!-- Slide Body: Graphic (Left) + Short Code & Takeaways (Right) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-6 bg-[var(--background)] border border-[var(--border)] rounded-xl p-3 sm:p-4 overflow-x-auto">
+            ${s.svg}
+          </div>
+
+          <div class="lg:col-span-6 space-y-4 min-w-0">
+            <div class="space-y-1.5">
+              <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">${s.codeTitle}</div>
+              <pre class="code-block rounded-xl p-3.5 text-xs leading-relaxed overflow-x-auto m-0"><code>${escapeHtml(s.code)}</code></pre>
+            </div>
+
+            <div class="space-y-2 pt-1">
+              <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">What Matters Here</div>
+              <ul class="space-y-2 list-none p-0 m-0">
+                ${s.points.map(p => `
+                  <li class="text-xs sm:text-sm text-[var(--foreground)] leading-relaxed pl-3 border-l-2 border-[var(--primary)]">
+                    ${p}
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderAll() {
+      renderStrip();
+      renderSlide();
+    }
+
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      if (idx > 0) { idx--; renderAll(); }
+    });
+    document.getElementById('btn-next').addEventListener('click', () => {
+      if (idx < SLIDES.length - 1) { idx++; renderAll(); }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' && idx < SLIDES.length - 1) { idx++; renderAll(); }
+      if (e.key === 'ArrowLeft' && idx > 0) { idx--; renderAll(); }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
