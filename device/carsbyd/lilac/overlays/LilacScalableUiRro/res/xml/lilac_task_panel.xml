@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CarsByD Lilac Scalable UI Split TaskPanel (Navigation + EV Cockpit) -->
+<TaskPanel
+    id="lilac_cockpit_panel"
+    role="app_panel"
+    layer="10"
+    controller="com.android.systemui.car.wm.scalableui.panel.controller.BaseTaskPanelController">
+    <Variant id="default" bounds="0,0,1920,980" alpha="1.0" cornerRadius="20" />
+    <Variant id="split_parking" bounds="0,0,1152,980" alpha="1.0" cornerRadius="20" />
+</TaskPanel>

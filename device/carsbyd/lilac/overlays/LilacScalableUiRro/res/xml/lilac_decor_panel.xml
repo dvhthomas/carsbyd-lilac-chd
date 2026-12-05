@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CarsByD Lilac Scalable UI Persistent Bottom System Bar DecorPanel -->
+<DecorPanel
+    id="lilac_bottom_bar_decor"
+    role="bottom_full_system_bar_panel"
+    layer="20">
+    <Variant id="default" bounds="0,980,1920,1080" alpha="0.96" />
+</DecorPanel>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Enable Android Automotive Scalable UI declarative panel manager -->
+    <bool name="config_enableScalableUI">true</bool>
+    <color name="system_bar_background_opaque">#FF140F24</color>
+</resources>

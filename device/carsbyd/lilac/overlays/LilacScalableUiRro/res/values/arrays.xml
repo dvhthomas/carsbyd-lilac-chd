@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="window_states">
+        <item>@xml/lilac_task_panel</item>
+        <item>@xml/lilac_decor_panel</item>
+    </array>
+</resources>
