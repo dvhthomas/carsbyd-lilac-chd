@@ -129,6 +129,14 @@
           0
         ]
       }
+    },
+    {
+      "property": "VENDOR_CARSBYD_AIR_SUSPENSION_MODE",
+      "propertyId": "0x21400201",
+      "comment": "Auto-registered by lilac-sdv (Lilac Active Air Suspension)",
+      "defaultValue": {
+        "stringValue": "STANDARD"
+      }
     }
   ]
 }
