@@ -1,79 +1,66 @@
-# CarsByD Lilac — Android Automotive (AAOS) Cuttlefish Hybrid Device (CHD) Workbench
+# CarsByD Lilac — AAOS Cuttlefish Hybrid Device (CHD)
 
-An open-source reference project, deterministic SDV engineering CLI, Google **Mobly** test harness, and Web Test Runner showing how to model a multi-display **Software-Defined Vehicle (SDV)** Electric SUV (**CarsByD Lilac**, targeting a **Qualcomm SA8255P** with Adreno 663 GPU + Hexagon HTP v73 NPU + QNX safety cluster) on **Android Cuttlefish Hybrid Device (CHD)** running on a nested-KVM Linux / GCP host.
+An open-source Android Automotive OS (AAOS) **Cuttlefish Hybrid Device (CHD)** reference project modeling a multi-display Electric SUV (**CarsByD Lilac**, targeting **Qualcomm SA8255P** + Adreno 663 + Hexagon HTP v73 + QNX safety cluster) with **100% Kotlin + Android for Cars App Library**, **AAOS OEM Design Tokens**, **Scalable UI**, **DisplaySafety**, **Google Mobly** tests, and an **Antigravity (AGY) skill harness** for cross-team SoC/Tier-1/ODM handoffs.
 
-> Built purely from public AOSP, Cuttlefish, AAOS Scalable UI, and Google Mobly open-source documentation and tooling.
+> Built purely from public AOSP, Cuttlefish, AAOS Scalable UI, Car App Library, and Google Mobly open-source documentation and tooling.
 
 ---
 
-## Live Verified Screenshots (Running on AAOS Cuttlefish CHD)
+## Quick Start & Cost Control
 
-### 1. Wide Instrument Cluster (`1920×720`) + `DisplaySafety` ASIL-B Tell-Tale Zone
-![Wide Cluster — ASIL-B OK](docs/screenshots/cluster_sport_safe.png)
+All day-to-day operations run through [`scripts/lilac_chd.sh`](scripts/lilac_chd.sh):
 
-### 2. `DisplaySafety` Watchdog Fault Fallback Mode
+```bash
+# Start the GCP nested-KVM VM, boot dual-screen CHD + Workbench, and open local tunnels
+./scripts/lilac_chd.sh start
+
+# Check VM, Cuttlefish, Workbench, and SSH tunnel status
+./scripts/lilac_chd.sh status
+
+# Sync Kotlin changes, validate Treble rules, Gradle-build & adb-install APKs, and run Mobly
+./scripts/lilac_chd.sh deploy
+
+# Reconnect local browser tunnels after laptop sleep
+./scripts/lilac_chd.sh tunnel
+
+# Gracefully stop Cuttlefish + Workbench and stop the GCP VM ($0.00/hr compute; disk persists)
+./scripts/lilac_chd.sh stop
+
+# Permanently delete the GCP VM + 150GB boot disk for $0.00/month total (prompts for YES)
+./scripts/lilac_chd.sh destroy
+```
+
+Once started, open both UIs locally in your browser:
+* **Live Multi-Display Android CHD (Cuttlefish WebRTC):** `https://localhost:8443`
+* **Fake Vehicle Console, Scalable UI Switcher & Mobly Runner:** `http://localhost:8090`
+
+### Other Helper Scripts
+* [`scripts/bootstrap_vm.sh`](scripts/bootstrap_vm.sh) — One-time Ubuntu 24.04 VM setup (Cuttlefish host packages, Android SDK, animated front-parking-camera frames).
+* [`scripts/build_apks.sh`](scripts/build_apks.sh) — Builds `LilacClusterApp.apk` and `LilacCockpitApp.apk` via Gradle (100% Kotlin + `androidx.car.app`).
+* [`device/carsbyd/chd/build_chd.sh`](device/carsbyd/chd/build_chd.sh) — Canonical `build_cf_hybrid_device.py` invocation for merging full AOSP `framework_target_files.zip` + `vendor_target_files.zip`.
+
+---
+
+## Live Verified Screenshots
+
+### Wide Instrument Cluster (`1920×720`) — Kotlin + OEM Tokens + `DisplaySafety` + Air Suspension
+![Wide Cluster — ASIL-B OK](docs/screenshots/cluster_kotlin_oemtokens.png)
+
+### `DisplaySafety` Watchdog Fault Fallback Mode
 ![Wide Cluster — DisplaySafety Watchdog Fault](docs/screenshots/cluster_displaysafety_fault.png)
 
-### 3. Center IVI (`1920×1080`) — Front Parking Camera, SA8255P/Hexagon Fallback & Active Air Suspension
-![Center Cockpit — Front Parking Cam, Hexagon Fallback & Air Suspension](docs/screenshots/test_air_suspension_cockpit.png)
+### Center IVI (`1920×1080`) — Kotlin Android for Cars App Library (`com.android.car.templates.host`)
+![Center Cockpit — Car App Library](docs/screenshots/cockpit_carapplib_kotlin.png)
 
-### 4. AAOS Scalable UI (`CarSystemUI` Split-Panel RRO Active on Display 0)
+### AAOS Scalable UI (`CarSystemUI` Split-Panel RRO Active on Display 0)
 ![AAOS Scalable UI Split-Panel](docs/screenshots/scalable_ui_split_panel.png)
 
 ---
 
-## What's Inside
+## Documentation
 
-| Path | Purpose |
-| :--- | :--- |
-| [`tools/lilac_sdv.py`](tools/lilac_sdv.py) | Deterministic SDV TDD CLI (`new-feature`, `generate`, `validate`, `run-tests`, `scalable-ui`) |
-| [`host/lilac_fake_vehicle.py`](host/lilac_fake_vehicle.py) | Web SDV Workbench (`:8090`): Fake Vehicle VHAL bus, **Mobly Web Test Runner**, Feature Generator, and live **Scalable UI** switcher |
-| [`tests/`](tests/) | **Google Mobly** (OSS Android SDV Test Framework) suites verifying VHAL, DisplaySafety, Front Cam, Hexagon fallback, Scalable UI, and Active Air Suspension |
-| [`features/air_suspension.json`](features/air_suspension.json) | Single-source-of-truth hardware capability spec (`0x21400201` Active Air Suspension) |
-| [`device/carsbyd/lilac/`](device/carsbyd/lilac/) | Physical SA8255P target makefile + **AAOS Scalable UI RRO** (`LilacScalableUiRro`) |
-| [`device/carsbyd/chd/`](device/carsbyd/chd/) | Cuttlefish vendor-only target (`cf_lilac_auto_vendor.mk`), `@VintfStability` AIDL contracts (`IDisplaySafety`, `IAirSuspension`), C++ CHD stubs, VINTF fragments, `lilac_ev_vhal.json`, and `build_chd.sh` |
-| [`apps/LilacClusterApp/`](apps/LilacClusterApp/) | Native Android Wide Cluster app (DisplaySafety CRC32/watchdog, EV gauges, ADAS, Air Suspension) |
-| [`apps/LilacCockpitApp/`](apps/LilacCockpitApp/) | Native Android Center IVI app (Live host Front Parking Camera, SA8255P/Hexagon QNN → CPU fallback + GL probe, interactive SDV & Air Suspension controls) |
-| [`skills/carsbyd-sdv-feature/SKILL.md`](skills/carsbyd-sdv-feature/SKILL.md) | Reusable AI agent skill codifying the deterministic 6-step SDV TDD workflow |
-| [`docs/diagrams/`](docs/diagrams/) | Interactive HTML architecture diagrams (CHD virtualization stack, Android partition contracts & CHD cut, 8-slide step-by-step walkthrough) |
-| [`docs/AIR_SUSPENSION_CHD_VS_REAL_HW.md`](docs/AIR_SUSPENSION_CHD_VS_REAL_HW.md) | Patch-by-patch `[1/5]`–`[5/5]` walkthrough of Active Air Suspension & CHD vs. Real SA8255P HW gap analysis |
-| [`docs/LAB_NOTES.md`](docs/LAB_NOTES.md) | Complete reproducible setup guide, troubleshooting notes, and verification proof |
-
----
-
-## Deterministic SDV Engineering Flow (`lilac_sdv.py`)
-
-```bash
-# 1. Declare a new hardware capability spec (single source of truth)
-python3 tools/lilac_sdv.py new-feature cabin_lighting \
-  --title "Lilac Cabin Ambient Lighting" \
-  --value-type enum --options "OFF,LILAC_GLOW,SPORT_RED,CALM_BLUE" \
-  --hardware-real "SA8255P LIN-Bus RGB Controller"
-
-# 2. Generate Mobly test + @VintfStability AIDL + C++ CHD stub + VINTF XML + VHAL JSON
-python3 tools/lilac_sdv.py generate cabin_lighting
-
-# 3. Validate Treble/VINTF/VHAL/AAOS contracts deterministically
-python3 tools/lilac_sdv.py validate
-
-# 4. Toggle live AAOS Scalable UI layout on the running Cuttlefish CHD
-python3 tools/lilac_sdv.py scalable-ui split_panel
-
-# 5. Execute the Google Mobly OSS test suite against the live CHD
-python3 tools/lilac_sdv.py run-tests all
-```
-
----
-
-## Quickstart & Zero-Cost Lifecycle (`scripts/lilac_chd.sh`)
-
-```bash
-./scripts/lilac_chd.sh start    # Start GCP VM, boot dual-screen CHD + Workbench, open localhost:8443 & :8090
-./scripts/lilac_chd.sh deploy   # Sync Kotlin edits -> Gradle build -> adb install -> relaunch -> run Mobly
-./scripts/lilac_chd.sh status   # Check VM, Cuttlefish, Workbench, and local tunnel status
-./scripts/lilac_chd.sh tunnel   # Reconnect local SSH tunnel after laptop sleep
-./scripts/lilac_chd.sh stop     # Gracefully shut down CHD + Workbench & stop GCP VM ($0.00/hr compute)
-./scripts/lilac_chd.sh destroy  # Delete VM + 150GB boot disk for $0.00/month total (asks confirmation)
-```
-
-See [`docs/LAB_NOTES.md`](docs/LAB_NOTES.md) for initial one-time VM provisioning details.
+* **[`docs/DEVELOPING.md`](docs/DEVELOPING.md)** — Repository layout, developing new hardware features with the AGY skill harness (`.agents/skills/sdv-feature-integration/`), Kotlin/CarAppLibrary/OEM-Token rules, deploying APKs vs. `CarSystemUI`, and running Google Mobly tests.
+* **[`docs/AIR_SUSPENSION_CHD_VS_REAL_HW.md`](docs/AIR_SUSPENSION_CHD_VS_REAL_HW.md)** — Commit-by-commit walkthrough (`[1/5]`–`[5/5]`) of adding Active Air Suspension (`0x21400201`) and the exact gap between CHD and real SA8255P hardware.
+* **[`docs/handoffs/air_suspension_handoff.md`](docs/handoffs/air_suspension_handoff.md)** — Example cross-team integration contract (**OEM ↔ SoC ↔ Tier-1 ECU ↔ ODM**).
+* **[`docs/LAB_NOTES.md`](docs/LAB_NOTES.md)** — Complete reproducible GCP VM provisioning guide, Ubuntu 24.04 `crosvm` fix, and verification logs.
+* **[`docs/diagrams/`](docs/diagrams/)** — Interactive HTML architecture diagrams (Cuttlefish virtualization layers, Android partition contracts & CHD cut, and step-by-step slides).
