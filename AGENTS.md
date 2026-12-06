@@ -29,3 +29,14 @@ Do **not** use rigid boilerplate code generators. Interview the user with `ask_q
    - Every commit body must explain **why** the change was needed and the **CHD vs. real SA8255P hardware gap**.
 7. **Verify Before Finishing:**
    - Always run `.agents/skills/sdv-feature-integration/scripts/validate_treble.py` and `.agents/skills/sdv-feature-integration/scripts/run_mobly.py` against the live CHD and visually inspect captured display screenshots.
+
+## CHD Lifecycle & Cost-Control Script
+
+Use [`scripts/lilac_chd.sh`](scripts/lilac_chd.sh) for all GCP VM and Cuttlefish CHD lifecycle actions (never improvise ad-hoc shutdowns or leave the VM running unattended):
+
+- `./scripts/lilac_chd.sh start` — Start `lilac-chd-host`, boot dual-screen Cuttlefish + Host SDV Workbench, and open local tunnels (`localhost:8443`, `localhost:8090`).
+- `./scripts/lilac_chd.sh status` — Check GCP VM, Cuttlefish, Workbench, and SSH tunnel status.
+- `./scripts/lilac_chd.sh deploy` — Sync Kotlin changes, validate Treble rules, Gradle-build & `adb install` APKs, and run Mobly.
+- `./scripts/lilac_chd.sh tunnel` — Reconnect local browser tunnels after sleep.
+- `./scripts/lilac_chd.sh stop` — Gracefully stop Cuttlefish + Workbench, close the tunnel, and stop the GCP VM (`$0.00/hr` compute; 150 GB disk persists for fast restart).
+- `./scripts/lilac_chd.sh destroy` — Permanently delete the GCP VM and its 150 GB boot disk for `$0.00/month` total (**only run after explicit user confirmation**).

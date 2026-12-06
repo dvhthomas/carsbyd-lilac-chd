@@ -243,8 +243,8 @@ cmd_destroy() {
     exit 0
   fi
   cmd_stop
-  gcloud compute instances delete "$VM" --project="$PROJECT" --zone="$ZONE" --quiet
-  echo "Deleted '$VM' and its auto-delete boot disk. Ongoing GCP cost is now \$0.00."
+  gcloud compute instances delete "$VM" --project="$PROJECT" --zone="$ZONE" --delete-disks=all --quiet
+  echo "Deleted '$VM' and all attached disks. Ongoing GCP cost is now \$0.00."
 }
 
 case "${1:-}" in
