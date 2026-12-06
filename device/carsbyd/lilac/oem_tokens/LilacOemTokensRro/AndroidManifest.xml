@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.carsbyd.lilac.oemtokens.rro">
+    <application android:hasCode="false" />
+    <!-- Targets the OEM Design Tokens shared library so CarSystemUI & Car App Host adopt Lilac branding -->
+    <overlay
+        android:targetPackage="com.carsbyd.sharedlib"
+        android:isStatic="false"
+        android:priority="100" />
+</manifest>

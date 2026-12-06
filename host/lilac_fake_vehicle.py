@@ -4,9 +4,9 @@ CarsByD Lilac — SDV Engineering Workbench, Fake Vehicle Simulator & Mobly Web 
 
 Runs on the Linux Cuttlefish host (port 8090, SSH-tunneled to macOS localhost:8090):
   - Tab 1: Live Fake Vehicle Console (VHAL injector, DisplaySafety, Front Cam, Air Suspension,
-           dynamic SDV feature controls, and live AAOS Scalable UI RRO switcher)
-  - Tab 2: Google Mobly OSS Test Runner + Treble/VINTF Static Validator + Live Proof Screenshots
-  - Tab 3: Deterministic New Hardware Feature Generator (Spec -> Mobly Test -> AIDL/VINTF/VHAL)
+           and live AAOS Scalable UI RRO switcher)
+  - Tab 2: Google Mobly OSS Test Runner + Treble/Kotlin/CarAppLibrary/OEM-Token Static Validator
+  - Tab 3: Cross-Team Handoff Contracts (OEM / SoC / Tier-1 / ODM) & AGY Skill Harness Guide
 """
 
 import glob
@@ -20,8 +20,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(os.environ.get("LILAC_ROOT", os.path.expanduser("~/carsbyd-lilac"))).resolve()
-sys.path.insert(0, str(ROOT / "tools"))
-import lilac_sdv  # noqa: E402
+SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "sdv-feature-integration" / "scripts"
+sys.path.insert(0, str(SKILL_SCRIPTS))
+import run_mobly  # noqa: E402
+import validate_treble  # noqa: E402
 
 PORT = int(os.environ.get("LILAC_PORT", "8090"))
 ADB_BIN = os.environ.get("ADB_BIN", "adb")
@@ -56,8 +58,8 @@ STATE = {
     "battery_precond": False,
     "boost_unlocked": True,
     "pro_power_watts": 2400,
-    "feat_air_suspension": "STANDARD",
-    "ride_height_mm": 175,
+    "feat_air_suspension": "OFFROAD_HIGH",
+    "ride_height_mm": 225,
     "scalable_ui_mode": "split_panel",
     "vhal_events_sent": 0,
     "last_vhal_cmd": "Ready",
@@ -72,14 +74,6 @@ def load_frames():
     global FRAME_FILES
     if os.path.isdir(FRAMES_DIR):
         FRAME_FILES = sorted(glob.glob(os.path.join(FRAMES_DIR, "frame_*.jpg")))
-
-
-def sync_feature_defaults():
-    with STATE_LOCK:
-        for spec in lilac_sdv.load_features():
-            k = spec["state_key"]
-            if k not in STATE:
-                STATE[k] = spec["default_value"]
 
 
 def inject_vhal_async(prop_hex: str, value: str, label: str):
@@ -151,7 +145,6 @@ def apply_patch(patch: dict):
             STATE["abs_fault"] = (st == 1)
             STATE["hv_fault"] = (st == 2)
 
-        # Allow any dynamically generated SDV feature key (feat_*)
         for k, v in patch.items():
             if k.startswith("feat_") and k != "feat_air_suspension":
                 STATE[k] = v
@@ -168,7 +161,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>CarsByD Lilac — SDV Engineering Workbench &amp; Mobly Test Runner</title>
+<title>CarsByD Lilac — SDV Workbench, Mobly Runner &amp; Team Handoffs</title>
 <style>
   :root { color-scheme: dark; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0b0b14; color:#e2e8f0; margin:0; padding:18px; }
@@ -186,7 +179,6 @@ HTML_PAGE = """<!DOCTYPE html>
   .card h2 { margin:0 0 12px 0; font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:#c084fc; }
   .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 0; font-size:13px; }
   input[type=range] { width:100%; accent-color:#a855f7; }
-  input[type=text], select { width:100%; box-sizing:border-box; background:#0c0c18; color:#f1f5f9; border:1px solid #3b2d5c; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:4px; }
   .btns { display:flex; flex-wrap:wrap; gap:8px; }
   button.ctrl { background:#241c3a; color:#f1f5f9; border:1px solid #4c3575; border-radius:8px; padding:7px 12px; font-size:12px; font-weight:600; cursor:pointer; }
   button.ctrl:hover { border-color:#c084fc; }
@@ -197,30 +189,27 @@ HTML_PAGE = """<!DOCTYPE html>
   .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; }
   .pass { background:#064e3b; color:#34d399; border:1px solid #10b981; }
   .fail { background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; }
-  .log { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:#090912; border:1px solid #26203a; border-radius:8px; padding:10px; max-height:220px; overflow:auto; color:#cbd5e1; white-space:pre-wrap; }
-  .shot { width:100%; border-radius:8px; border:1px solid #2d2544; margin-top:8px; }
+  .log { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:#090912; border:1px solid #26203a; border-radius:8px; padding:10px; max-height:240px; overflow:auto; color:#cbd5e1; white-space:pre-wrap; }
   a { color:#c084fc; text-decoration:none; }
   a:hover { text-decoration:underline; }
-  label { display:block; font-size:12px; color:#94a3b8; margin-bottom:10px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hdr">
     <div>
-      <h1>CarsByD LILAC · SDV Engineering Workbench &amp; Mobly Test Runner</h1>
-      <div class="sub">Fake Vehicle Bus · Google Mobly OSS Test Harness · Deterministic HAL Generator · AAOS Scalable UI &nbsp;|&nbsp; <a href="https://localhost:8443" target="_blank">Open Cuttlefish WebRTC Displays &rarr;</a></div>
+      <h1>CarsByD LILAC · SDV Workbench (Kotlin CarAppLibrary · OEM Tokens · Mobly)</h1>
+      <div class="sub">Fake Vehicle Bus · Google Mobly OSS Runner · AAOS Scalable UI · AGY Skill Handoffs &nbsp;|&nbsp; <a href="https://localhost:8443" target="_blank">Open Cuttlefish WebRTC Displays &rarr;</a></div>
     </div>
-    <div id="status" style="font-family:monospace;font-size:12px;color:#34d399;">CHD ONLINE</div>
+    <div style="font-family:monospace;font-size:12px;color:#34d399;">CHD ONLINE</div>
   </div>
 
   <div class="tabs">
     <button class="tab active" onclick="showTab('console', this)">1. Live Fake Vehicle &amp; Scalable UI</button>
     <button class="tab" onclick="showTab('tests', this)">2. Mobly OSS Test Runner</button>
-    <button class="tab" onclick="showTab('builder', this)">3. Add SDV Hardware Feature (TDD)</button>
+    <button class="tab" onclick="showTab('handoffs', this)">3. AGY Skill &amp; Team Handoffs</button>
   </div>
 
-  <!-- TAB 1: LIVE VEHICLE CONSOLE + SCALABLE UI -->
   <div id="pane-console" class="pane active">
     <div class="grid">
       <div class="card">
@@ -250,15 +239,14 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
 
       <div class="card">
-        <h2>Active Air Suspension (0x21400201) &amp; SDV Features</h2>
-        <div class="row"><span>Ride Height</span><strong id="suspVal">STANDARD · 175 mm</strong></div>
+        <h2>Active Air Suspension (0x21400201)</h2>
+        <div class="row"><span>Ride Height</span><strong id="suspVal">OFFROAD_HIGH · 225 mm</strong></div>
         <div class="btns" id="suspBtns">
           <button class="ctrl" data-s="LOW_AERO">LOW AERO (145mm)</button>
           <button class="ctrl" data-s="STANDARD">STANDARD (175mm)</button>
           <button class="ctrl" data-s="OFFROAD_HIGH">OFFROAD (225mm)</button>
           <button class="ctrl" data-s="CAMP_LEVEL">CAMP (190mm)</button>
         </div>
-        <div id="dynFeatures" style="margin-top:12px;"></div>
       </div>
 
       <div class="card">
@@ -281,13 +269,12 @@ HTML_PAGE = """<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- TAB 2: MOBLY OSS TEST RUNNER -->
   <div id="pane-tests" class="pane">
     <div class="card">
       <div class="row" style="margin-top:0;">
         <div>
           <h2 style="margin-bottom:4px;">Google Mobly (Android SDV Test Framework OSS)</h2>
-          <div class="sub">Runs deterministic Python Mobly suites &amp; static Treble/VINTF contract checks against live CHD (127.0.0.1:6520).</div>
+          <div class="sub">Runs Mobly suites + Treble / Kotlin / CarAppLibrary / OEM Design Token contract checks against live CHD.</div>
         </div>
         <div class="btns">
           <button class="ctrl" onclick="runValidation()">Run Static Validation</button>
@@ -300,29 +287,26 @@ HTML_PAGE = """<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- TAB 3: DETERMINISTIC FEATURE BUILDER -->
-  <div id="pane-builder" class="pane">
+  <div id="pane-handoffs" class="pane">
     <div class="grid">
       <div class="card">
-        <h2>Introduce New Hardware Capability (Deterministic TDD Flow)</h2>
-        <div class="sub" style="margin-bottom:12px;">Generates 1) Mobly test first, 2) @VintfStability AIDL HAL + C++ CHD stub, 3) VINTF XML, 4) VHAL JSON property, and 5) live Fake Vehicle + OEM UI hook.</div>
-        <label>Feature Slug (snake_case)
-          <input id="fSlug" type="text" placeholder="e.g. ambient_lighting or trailer_brake" />
-        </label>
-        <label>Display Title
-          <input id="fTitle" type="text" placeholder="e.g. Lilac Cabin Ambient Lighting" />
-        </label>
-        <label>Modeled Real Hardware (SA8255P)
-          <input id="fHw" type="text" placeholder="e.g. SA8255P LIN-Bus RGB LED Controller" />
-        </label>
-        <label>Enum Options (comma-separated)
-          <input id="fOpts" type="text" value="OFF,LILAC_GLOW,SPORT_RED,CALM_BLUE" />
-        </label>
-        <button class="ctrl primary" onclick="createFeature()">Scaffold Spec + Generate HAL &amp; Mobly Test + Validate</button>
+        <h2>Interactive AGY Skill Harness</h2>
+        <div class="sub" style="line-height:1.6;">
+          Open <code>carsbyd-lilac-chd</code> in Antigravity (AGY). The workspace rule <code>AGENTS.md</code> automatically routes new feature requests into <code>.agents/skills/sdv-feature-integration/SKILL.md</code>.<br/><br/>
+          Instead of stamping out rigid templates, AGY interviews you on:
+          <ul style="margin:8px 0 12px 18px;padding:0;">
+            <li>Real SA8255P hardware / ECU domain &amp; bus (CAN-FD, SOME/IP, MIPI, NPU)</li>
+            <li>ASIL safety, DisplaySafety tell-tales &amp; speed/gear interlocks</li>
+            <li>Treble contract (VHAL vs @VintfStability AIDL vs EVS)</li>
+            <li>100% Kotlin CarAppLibrary UI + AAOS OEM Design Tokens + Scalable UI</li>
+            <li>Cross-team handoff specs for SoC, Tier-1 ECU &amp; ODM teams</li>
+          </ul>
+          Try asking AGY: <code>"Add a motorized rear liftgate with pinch-sensor safety interlock and cluster tell-tale"</code>
+        </div>
       </div>
       <div class="card">
-        <h2>Generator &amp; Validation Output</h2>
-        <div id="genOut" class="log">Fill in a feature spec on the left and click Scaffold to run lilac_sdv.py deterministically.</div>
+        <h2>Active Cross-Team Handoff Contracts (docs/handoffs/)</h2>
+        <div id="handoffBox" class="log">Loading handoff specs...</div>
       </div>
     </div>
   </div>
@@ -330,22 +314,19 @@ HTML_PAGE = """<!DOCTYPE html>
 
 <script>
 let cur = {};
-let features = [];
-
 function showTab(name, btn) {
   document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById('pane-' + name).classList.add('active');
   btn.classList.add('active');
   if (name === 'tests') loadLastTests();
+  if (name === 'handoffs') loadHandoffs();
 }
-
 async function patch(obj) {
   const r = await fetch('/api/state', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(obj) });
   cur = await r.json();
   renderState();
 }
-
 async function setScalableUi(mode) {
   document.getElementById('suiStatus').textContent = 'Applying Scalable UI overlay: ' + mode + '...';
   const r = await fetch('/api/scalable-ui', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mode}) });
@@ -354,26 +335,11 @@ async function setScalableUi(mode) {
   document.getElementById('suiStatus').textContent = 'Active: ' + (data.active_overlays || []).join(', ');
   renderState();
 }
-
-async function loadFeatures() {
-  const r = await fetch('/api/features');
-  features = (await r.json()).features || [];
-  const box = document.getElementById('dynFeatures');
-  const extras = features.filter(f => f.slug !== 'air_suspension');
-  if (!extras.length) {
-    box.innerHTML = '<div class="sub">Add more hardware features in Tab 3 — controls appear here automatically.</div>';
-    return;
-  }
-  box.innerHTML = extras.map(f => `
-    <div style="margin-top:8px;padding-top:8px;border-top:1px solid #2d2544;">
-      <div class="row"><span>${f.title} (${f.vhal_property_id})</span><strong>${cur[f.state_key] ?? f.default_value}</strong></div>
-      <div class="btns">${(f.options || []).map(o =>
-        `<button class="ctrl ${cur[f.state_key]===o?'active':''}" onclick="patch({'${f.state_key}':'${o}'})">${o}</button>`
-      ).join('')}</div>
-    </div>
-  `).join('');
+async function loadHandoffs() {
+  const r = await fetch('/api/handoffs');
+  const data = await r.json();
+  document.getElementById('handoffBox').textContent = (data.handoffs || []).map(h => '=== ' + h.file + ' ===\\n' + h.content).join('\\n\\n');
 }
-
 async function poll() {
   try {
     cur = await (await fetch('/api/state')).json();
@@ -382,7 +348,6 @@ async function poll() {
     renderState();
   } catch (e) {}
 }
-
 function renderState() {
   document.getElementById('spd').value = Math.round(cur.speed_kmh || 0);
   document.getElementById('spdVal').textContent = Math.round(cur.speed_kmh || 0) + ' km/h';
@@ -394,16 +359,13 @@ function renderState() {
   document.querySelectorAll('#suiBtns button').forEach(b => b.classList.toggle('active', b.dataset.ui === cur.scalable_ui_mode));
   document.getElementById('sf0').classList.toggle('active', cur.safety_state === 0);
   document.getElementById('camBtn').classList.toggle('active', !!cur.front_park_cam);
-  loadFeatures();
 }
-
 async function loadLastTests() {
   try {
     const r = await fetch('/api/tests/results');
     if (r.ok) renderTestResults(await r.json());
   } catch (e) {}
 }
-
 async function runTests(suite) {
   const btn = document.getElementById('runAllBtn');
   btn.textContent = 'Running Mobly...';
@@ -416,23 +378,19 @@ async function runTests(suite) {
     btn.disabled = false;
   }
 }
-
 async function runValidation() {
   const r = await fetch('/api/validate');
-  const v = await r.json();
-  renderValidation(v);
+  renderValidation(await r.json());
 }
-
 function renderValidation(v) {
   if (!v) return;
   document.getElementById('validationBox').innerHTML = `
     <div style="margin-bottom:8px;">
-      <span class="badge ${v.passed ? 'pass' : 'fail'}">${v.passed ? 'TREBLE CONTRACT VALID' : 'VALIDATION FAILED'} (${v.total - v.failed}/${v.total})</span>
+      <span class="badge ${v.passed ? 'pass' : 'fail'}">${v.passed ? 'TREBLE &amp; KOTLIN/CAL RULES VALID' : 'VALIDATION FAILED'} (${v.total - v.failed}/${v.total})</span>
     </div>
     <div class="log">${v.checks.map(c => (c.ok ? '✓ ' : '✗ ') + c.name + ' — ' + c.detail).join('\\n')}</div>
   `;
 }
-
 function renderTestResults(res) {
   document.getElementById('testSummary').innerHTML = `
     <div class="row">
@@ -452,22 +410,6 @@ function renderTestResults(res) {
     </div>
   `).join('');
 }
-
-async function createFeature() {
-  const body = {
-    slug: document.getElementById('fSlug').value.trim(),
-    title: document.getElementById('fTitle').value.trim(),
-    hardware_real: document.getElementById('fHw').value.trim(),
-    options: document.getElementById('fOpts').value.trim(),
-  };
-  if (!body.slug) { alert('Enter a feature slug first'); return; }
-  document.getElementById('genOut').textContent = 'Running lilac_sdv new-feature + generate + validate...';
-  const r = await fetch('/api/features/create', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-  const data = await r.json();
-  document.getElementById('genOut').textContent = JSON.stringify(data, null, 2);
-  loadFeatures();
-}
-
 document.getElementById('spd').addEventListener('change', e => patch({speed_kmh: Number(e.target.value)}));
 document.getElementById('soc').addEventListener('change', e => patch({battery_soc: Number(e.target.value)}));
 document.querySelectorAll('#gearBtns button').forEach(b => b.addEventListener('click', () => patch({gear: b.dataset.g})));
@@ -501,16 +443,22 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             self._send(200, "text/html; charset=utf-8", HTML_PAGE.encode("utf-8"))
         elif path == "/api/state":
-            sync_feature_defaults()
             with STATE_LOCK:
                 self._send_json(200, STATE)
         elif path == "/api/vhal_log":
             with STATE_LOCK:
                 self._send_json(200, VHAL_LOG)
         elif path == "/api/features":
-            self._send_json(200, {"features": lilac_sdv.load_features()})
+            self._send_json(200, {"features": validate_treble.load_features()})
         elif path == "/api/validate":
-            self._send_json(200, lilac_sdv.run_validation())
+            self._send_json(200, validate_treble.run_validation())
+        elif path == "/api/handoffs":
+            hdir = ROOT / "docs" / "handoffs"
+            items = []
+            if hdir.exists():
+                for p in sorted(hdir.glob("*.md")):
+                    items.append({"file": str(p.relative_to(ROOT)), "content": p.read_text()})
+            self._send_json(200, {"handoffs": items})
         elif path == "/api/tests/results":
             p = ROOT / "out" / "test_results.json"
             if p.exists():
@@ -549,40 +497,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             self._send_json(200, apply_patch(body))
         elif path == "/api/tests/run":
-            suite = body.get("suite", "all")
-            self._send_json(200, lilac_sdv.run_mobly_suite(suite))
+            self._send_json(200, run_mobly.run_mobly_suite(body.get("suite", "all")))
         elif path == "/api/scalable-ui":
             mode = body.get("mode", "split_panel")
             try:
-                res = lilac_sdv.apply_scalable_ui(mode)
+                res = run_mobly.apply_scalable_ui(mode)
                 with STATE_LOCK:
                     STATE["scalable_ui_mode"] = mode
                 self._send_json(200, res)
             except Exception as e:
                 self._send_json(500, {"error": str(e)})
-        elif path == "/api/features/create":
-            class Args:
-                pass
-            a = Args()
-            a.slug = body.get("slug", "")
-            a.title = body.get("title", "")
-            a.description = body.get("description", "")
-            a.prop_id = body.get("prop_id", "")
-            a.value_type = body.get("value_type", "enum")
-            a.options = body.get("options", "OFF,ON")
-            a.hardware_real = body.get("hardware_real", "")
-            a.hardware_chd = body.get("hardware_chd", "")
-            spec = lilac_sdv.cmd_new_feature(a)
-            lilac_sdv.generate_for_spec(spec)
-            sync_feature_defaults()
-            val = lilac_sdv.run_validation()
-            self._send_json(200, {"spec": spec, "validation": val})
         else:
             self._send_json(404, {"error": "not found"})
 
 
 if __name__ == "__main__":
     load_frames()
-    sync_feature_defaults()
     print(f"CarsByD Lilac SDV Workbench listening on http://127.0.0.1:{PORT} (frames={len(FRAME_FILES)})", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

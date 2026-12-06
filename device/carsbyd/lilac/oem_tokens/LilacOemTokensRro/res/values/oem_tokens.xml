@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Enable AAOS OEM Design Tokens across CarSystemUI and Car App Library Host -->
+    <bool name="enable_oem_tokens">true</bool>
+
+    <!-- CarsByD Lilac Brand Color Tokens (Material 3 / AAOS OEM Token naming) -->
+    <color name="oem_color_primary">#FFC084FC</color>
+    <color name="oem_color_on_primary">#FF1E0B36</color>
+    <color name="oem_color_primary_container">#FF4C1D95</color>
+    <color name="oem_color_on_primary_container">#FFF3E8FF</color>
+    <color name="oem_color_secondary">#FF34D399</color>
+    <color name="oem_color_surface">#FF0F101C</color>
+    <color name="oem_color_surface_container">#FF19172B</color>
+    <color name="oem_color_on_surface">#FFE2E8F0</color>
+    <color name="oem_color_on_surface_variant">#FF94A3B8</color>
+    <color name="oem_color_warning">#FFFBBF24</color>
+    <color name="oem_color_error">#FFF87171</color>
+
+    <!-- CarsByD Lilac Shape & Corner Radius Tokens -->
+    <dimen name="oem_shape_corner_small">10dp</dimen>
+    <dimen name="oem_shape_corner_medium">16dp</dimen>
+    <dimen name="oem_shape_corner_large">24dp</dimen>
+</resources>

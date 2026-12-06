@@ -1,0 +1,15 @@
+//
+// CarsByD Lilac — Android Automotive OS (AAOS) OEM Design Tokens Shared Library
+// Overrides AOSP token-shared-lib-prebuilt so CarsByD owns the package name & signature,
+// while CarSystemUI, com.android.car.templates.host (Car App Library), and OEM apps
+// consume one unified set of brand design tokens.
+//
+
+override_android_app {
+    name: "carsbyd-token-shared-lib",
+    base: "token-shared-lib-prebuilt",
+    package_name: "com.carsbyd.sharedlib",
+    rename_resources_package: false,
+    certificate: "platform",
+    product_specific: true,
+}
