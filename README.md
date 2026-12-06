@@ -65,6 +65,15 @@ python3 tools/lilac_sdv.py run-tests all
 
 ---
 
-## Quickstart on a Nested-KVM Linux / GCP VM
+## Quickstart & Zero-Cost Lifecycle (`scripts/lilac_chd.sh`)
 
-See [`docs/LAB_NOTES.md`](docs/LAB_NOTES.md) for the complete step-by-step commands (GCP VM provisioning, Ubuntu 24.04 `crosvm` userns fix, `cvd fetch`, APK compilation, SSH tunneling `8443` + `8090` to your laptop, and cost-control VM stop commands).
+```bash
+./scripts/lilac_chd.sh start    # Start GCP VM, boot dual-screen CHD + Workbench, open localhost:8443 & :8090
+./scripts/lilac_chd.sh deploy   # Sync Kotlin edits -> Gradle build -> adb install -> relaunch -> run Mobly
+./scripts/lilac_chd.sh status   # Check VM, Cuttlefish, Workbench, and local tunnel status
+./scripts/lilac_chd.sh tunnel   # Reconnect local SSH tunnel after laptop sleep
+./scripts/lilac_chd.sh stop     # Gracefully shut down CHD + Workbench & stop GCP VM ($0.00/hr compute)
+./scripts/lilac_chd.sh destroy  # Delete VM + 150GB boot disk for $0.00/month total (asks confirmation)
+```
+
+See [`docs/LAB_NOTES.md`](docs/LAB_NOTES.md) for initial one-time VM provisioning details.
